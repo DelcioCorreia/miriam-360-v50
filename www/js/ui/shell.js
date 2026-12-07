@@ -1,0 +1,236 @@
+import { h, $, $$, popover, iconButton, toast, sheet, field, button } from '../core/dom.js';
+import { icon } from './icons.js';
+import { CATEGORIES, MODULES, resolveModule, ROLES, RH_MODULE_KIND } from '../domain/catalog.js';
+import { state, on, canAccess, isAdmin, syncNow, pendingCount, stopSync, clearLocal } from '../core/store.js';
+import { signOut, changePassword } from '../core/api.js';
+import { initials } from '../core/format.js';
+import { CONFIG } from '../config.js';
+
+export const moduleInfo = id => {
+  const m = MODULES.find(x => x.id === id);
+  return m ? resolveModule(m, state.menus[id]) : null;
+};
+export const modulesIn = category => MODULES.filter(m => m.category === category).map(m => resolveModule(m, state.menus[m.id])).sort((a, b) => a.order - b.order);
+export const isLocked = id => Boolean(RH_MODULE_KIND[id]) && !canAccess(id);
+
+// ─── Tema ─────────────────────────────────────────────────────────────────
+const THEME_KEY = 'miriam360.theme';
+const media = window.matchMedia('(prefers-color-scheme: dark)');
+export function applyTheme() {
+  const pref = localStorage.getItem(THEME_KEY) || 'system';
+  const dark = pref === 'dark' || (pref === 'system' && media.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#f3f3f6');
+}
+media.addEventListener('change', applyTheme);
+export function setTheme(value) { localStorage.setItem(THEME_KEY, value); applyTheme(); }
+
+// ─── Instalação PWA ───────────────────────────────────────────────────────
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; renderNav(); });
+
+// ─── Estrutura ────────────────────────────────────────────────────────────
+let els = {};
+let currentHash = '#/';
+
+export function mountShell(root) {
+  els.navScroll = h('nav', { class: 'nav-scroll', 'aria-label': 'Módulos' });
+  els.navFoot = h('div', { class: 'nav-foot' });
+  els.nav = h('aside', { class: 'nav', id: 'app-nav', 'aria-label': 'Navegação principal' },
+    h('div', { class: 'nav-panel' },
+      h('a', { class: 'nav-brand', href: '#/' },
+        h('img', { src: './icons/icon.svg', alt: '' }),
+        h('div', {}, h('b', { text: 'Miriam 360' }), h('small', { text: 'Lojas & Pessoas' })),
+        iconButton('close', 'Fechar menu', e => { e.preventDefault(); setNav(false); }, { class: 'btn btn-icon nav-close' })),
+      els.navScroll, els.navFoot));
+  els.scrim = h('div', { class: 'nav-scrim', onclick: () => setNav(false) });
+  els.title = h('div', { class: 'appbar-title' });
+  els.syncDot = h('span', { class: 'sync-dot', 'data-state': 'idle' });
+  els.syncText = h('span', { class: 'hide-mobile', text: 'A verificar…' });
+  els.syncBtn = h('button', { class: 'chip-btn', type: 'button', title: 'Estado da sincronização', onclick: openSyncInfo }, els.syncDot, els.syncText);
+  els.avatar = h('button', { class: 'avatar', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'Conta', onclick: openAccount });
+  els.appbar = h('header', { class: 'appbar' },
+    iconButton('menu', 'Abrir menu', () => setNav(true), { class: 'btn btn-icon menu-btn', 'aria-controls': 'app-nav' }),
+    els.title,
+    h('div', { class: 'appbar-actions' }, els.syncBtn, els.avatar));
+  els.eyebrow = h('span', { class: 'eyebrow' });
+  els.h1 = h('h1');
+  els.lead = h('p');
+  els.heroActions = h('div', { class: 'hero-actions' });
+  els.hero = h('section', { class: 'hero-title' }, els.eyebrow, els.h1, els.lead, els.heroActions);
+  els.page = h('main', { class: 'page', id: 'page', tabindex: '-1' });
+  els.dock = h('nav', { class: 'dock', 'aria-label': 'Navegação rápida' },
+    dockLink('#/', 'home', 'Início', 'home'),
+    dockLink('#/modulo/horario-lojas', 'calendar', 'Horários', 'horario-lojas'),
+    dockLink('#/modulo/colaboradores', 'users', 'Equipa', 'colaboradores'),
+    h('button', { type: 'button', onclick: () => setNav(true), html: icon('grid', 23) + '<span>Menu</span>' }));
+  const main = h('div', { class: 'main' }, els.appbar, els.hero, els.page);
+  root.replaceChildren(h('div', { class: 'shell' }, els.nav, els.scrim, main, els.dock));
+  if (!$('#print-root')) document.body.append(h('div', { id: 'print-root', 'aria-hidden': 'true' }));
+
+  new IntersectionObserver(([entry]) => els.appbar.classList.toggle('is-scrolled', !entry.isIntersecting), { rootMargin: '-60px 0px 0px 0px' }).observe(els.h1);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setNav(false); });
+  on('sync', renderSync);
+  on('me', () => { renderNav(); renderAvatar(); });
+  on('data', d => { if (d.keys?.some(k => k.startsWith('menu|') || k.startsWith('store|'))) renderNav(); });
+  renderAvatar();
+  renderSync(state.sync);
+  return els;
+}
+
+function dockLink(href, iconName, label, tab) {
+  return h('a', { href, dataset: { tab }, html: icon(iconName, 23) + `<span>${label}</span>` });
+}
+function setNav(open) {
+  document.body.classList.toggle('nav-open', open);
+  if (open) els.nav.querySelector('.nav-close')?.focus();
+}
+
+export function setHeader({ title, eyebrow = '', lead = '', actions = [] }) {
+  els.h1.textContent = title;
+  els.title.textContent = title;
+  els.eyebrow.textContent = eyebrow;
+  els.eyebrow.hidden = !eyebrow;
+  els.lead.textContent = lead;
+  els.lead.hidden = !lead;
+  els.heroActions.replaceChildren(...actions);
+  els.heroActions.hidden = !actions.length;
+  document.title = title === 'Painel principal' ? CONFIG.appName : title + ' · ' + CONFIG.appName;
+}
+export const pageEl = () => els.page;
+
+export function setRoute(hash) {
+  currentHash = hash;
+  setNav(false);
+  renderNav();
+  const id = hash.split('/')[2] || 'home';
+  for (const a of $$('.dock a')) {
+    const active = hash === '#/' ? a.dataset.tab === 'home' : a.dataset.tab === id;
+    if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+}
+
+export function renderNav() {
+  if (!els.navScroll) return;
+  const hash = currentHash;
+  const activeId = hash.startsWith('#/modulo/') ? hash.split('/')[2] : hash.startsWith('#/backoffice') ? 'backoffice' : 'home';
+  const items = [
+    navLink('#/', 'home', 'Painel principal', activeId === 'home', 'blue')
+  ];
+  for (const cat of CATEGORIES) {
+    const mods = modulesIn(cat.id);
+    const open = mods.some(m => m.id === activeId);
+    const group = h('details', { class: 'nav-group', open },
+      h('summary', {}, h('span', { class: 'ico', html: icon(cat.icon, 19) }), h('span', { text: cat.label }), h('span', { class: 'chev', html: icon('chevron', 16, 2.2) })),
+      h('div', { class: 'nav-sub' }, mods.map(m => {
+        const link = navLink('#/modulo/' + m.id, m.icon, m.name, m.id === activeId, m.tone);
+        if (isLocked(m.id)) link.append(h('span', { class: 'nav-lock', html: icon('lock', 14, 2) }));
+        return link;
+      })));
+    items.push(group);
+  }
+  items.push(h('div', { class: 'nav-label', text: 'Plataforma' }));
+  if (isAdmin()) items.push(navLink('#/backoffice', 'settings', 'Backoffice', activeId === 'backoffice', 'violet'));
+  if (installPrompt) items.push(h('button', { class: 'nav-link', type: 'button', style: { width: '100%', border: 0, background: 'transparent' }, onclick: async () => { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; renderNav(); } },
+    h('span', { class: 'ico tone-green', style: { background: 'var(--tb)', color: 'var(--t)' }, html: icon('download', 19) }), 'Instalar Miriam 360'));
+  els.navScroll.replaceChildren(...items);
+  els.navFoot.replaceChildren(h('span', { text: 'Miriam 360 · v' + CONFIG.version }), h('span', { text: navigator.onLine ? 'Online' : 'Offline' }));
+}
+function navLink(href, iconName, label, active, tone) {
+  return h('a', { class: 'nav-link', href, 'aria-current': active ? 'page' : null, onclick: () => setNav(false) },
+    h('span', { class: 'ico tone-' + tone, style: { background: 'var(--tb)', color: 'var(--t)' }, html: icon(iconName, 19) }),
+    h('span', { text: label }));
+}
+
+function renderAvatar() {
+  const email = state.me?.user?.email || '';
+  els.avatar.textContent = initials(email.split('@')[0].replace(/[._-]+/g, ' '));
+}
+
+function renderSync(s) {
+  if (!els.syncDot) return;
+  const pending = pendingCount();
+  let label = 'Sincronizado', dot = 'ok';
+  if (s.status === 'busy') { label = 'A sincronizar…'; dot = 'busy'; }
+  else if (s.status === 'offline' || !navigator.onLine) { label = pending ? `Offline · ${pending} por enviar` : 'Offline'; dot = 'offline'; }
+  else if (s.status === 'error') { label = 'Erro de sincronização'; dot = 'error'; }
+  else if (s.status === 'conflict') { label = 'Conflito por resolver'; dot = 'error'; }
+  else if (pending) { label = `${pending} por enviar`; dot = 'busy'; }
+  else if (s.status === 'idle') { label = 'A verificar…'; dot = 'idle'; }
+  els.syncDot.dataset.state = dot;
+  els.syncText.textContent = label;
+  els.syncBtn.title = s.message || label;
+}
+
+function openSyncInfo() {
+  const s = state.sync;
+  const rows = [
+    ['Estado', els.syncText.textContent],
+    ['Alterações por enviar', String(pendingCount())],
+    ['Última sincronização', s.lastSync ? s.lastSync.toLocaleTimeString('pt-PT') : '—'],
+    ['Ligação', navigator.onLine ? 'Online' : 'Offline']
+  ];
+  sheet({
+    title: 'Sincronização',
+    subtitle: 'Os dados operacionais ficam guardados neste dispositivo e são enviados automaticamente. Os dados RH só existem online.',
+    content: [h('div', { class: 'summary-list' }, rows.map(([k, v]) => h('div', { class: 'summary-row' }, h('span', { text: k }), h('strong', { text: v })))),
+      s.message && s.status === 'error' ? h('div', { class: 'notice danger', text: s.message }) : null],
+    actions: [{ label: 'Fechar', close: true }, { label: 'Sincronizar agora', kind: 'primary', icon: 'sync', onClick: async (_, sh) => { sh.busy(true); await syncNow(); sh.close(); toast('Sincronização concluída.'); } }]
+  });
+}
+
+function openAccount() {
+  const me = state.me?.user || {};
+  const pref = localStorage.getItem(THEME_KEY) || 'system';
+  const themeBtn = (value, label, iconName) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(pref === value), onclick: () => setTheme(value) },
+    h('span', { html: icon(iconName, 20), style: { display: 'contents' } }), label, pref === value ? h('span', { html: icon('check', 18, 2.4), style: { marginLeft: 'auto', color: 'var(--primary)', display: 'flex' } }) : null);
+  popover(els.avatar, [
+    h('div', { class: 'popover-head' }, h('span', { class: 'avatar lg', text: els.avatar.textContent }),
+      h('div', {}, h('strong', { text: me.email || 'Sem sessão' }), h('small', { text: ROLES[me.role] || 'Perfil por definir' }))),
+    h('hr'),
+    themeBtn('system', 'Tema automático', 'layout'), themeBtn('light', 'Tema claro', 'sun'), themeBtn('dark', 'Tema escuro', 'moon'),
+    h('hr'),
+    isAdmin() ? h('a', { href: '#/backoffice', html: icon('settings', 20) + '<span>Backoffice</span>' }) : null,
+    h('button', { type: 'button', onclick: syncNow, html: icon('sync', 20) + '<span>Sincronizar agora</span>' }),
+    h('button', { type: 'button', onclick: openPasswordSheet, html: icon('key', 20) + '<span>Alterar palavra-passe</span>' }),
+    h('button', { type: 'button', onclick: confirmSignOut, html: icon('logout', 20) + '<span>Terminar sessão</span>' })
+  ]);
+}
+
+function openPasswordSheet() {
+  const a = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', minlength: '12', required: true });
+  const b = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', minlength: '12', required: true });
+  sheet({
+    title: 'Alterar palavra-passe', subtitle: 'Usa pelo menos 12 caracteres.', form: true,
+    content: [field('Nova palavra-passe', a), field('Repetir nova palavra-passe', b)],
+    actions: [{ label: 'Cancelar', close: true }, { label: 'Guardar', kind: 'primary', submit: true, onClick: async (e, s) => {
+      e.preventDefault();
+      if (a.value.length < 12) return s.feedback('A palavra-passe deve ter pelo menos 12 caracteres.');
+      if (a.value !== b.value) return s.feedback('As palavras-passe não coincidem.');
+      s.busy(true); s.feedback('A guardar…', 'saving');
+      try { await changePassword(a.value); s.close(); toast('Palavra-passe alterada.'); }
+      catch (error) { s.feedback(error.message); s.busy(false); }
+    } }]
+  });
+}
+
+async function confirmSignOut() {
+  const pending = pendingCount();
+  const message = pending ? `Existem ${pending} alterações ainda não enviadas. Ao terminar a sessão neste dispositivo serão perdidas. Continuar?` : 'Terminar a sessão neste dispositivo?';
+  const { confirmSheet } = await import('../core/dom.js');
+  if (!await confirmSheet({ title: 'Terminar sessão', message, confirm: 'Terminar sessão', danger: pending > 0 })) return;
+  stopSync();
+  await clearLocal();
+  await signOut();
+  location.hash = '#/';
+  location.reload();
+}
+
+export function protectedPanel(locked) {
+  return h('div', { class: 'card' },
+    h('div', { class: 'empty' },
+      h('span', { class: 'icon-tile lg tone-violet', html: icon(locked ? 'lock' : 'shield') }),
+      h('strong', { text: locked ? 'Acesso reservado — Recursos Humanos' : 'Módulo RH disponível apenas online' }),
+      h('span', { text: locked ? 'Pede acesso a este módulo ao administrador da Miriam 360. O acesso é validado no servidor.' : 'Para consultar ou alterar registos de RH, liga o dispositivo à internet. Os dados RH não ficam guardados offline.' })));
+}
+export { button };

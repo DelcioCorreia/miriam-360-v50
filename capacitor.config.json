@@ -1,0 +1,9 @@
+{
+  "appId": "com.miriam360.app",
+  "appName": "Miriam 360",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#000000",
+    "allowMixedContent": false
+  }
+}

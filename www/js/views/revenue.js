@@ -1,0 +1,84 @@
+// Faturação Lojas: valor diário por loja (0 = loja fechada).
+import { h } from '../core/dom.js';
+import { setData } from '../core/store.js';
+import { setHeader, pageEl, moduleInfo, button } from '../ui/shell.js';
+import { storeDirectory, searchBox, periodPicker, monthNavigation, previewPdf, summaryChips } from '../ui/widgets.js';
+import { MONTHS, WEEKDAYS, cellDate, daysIn, weekday, money, euro, parseEuro, today, currentMonth } from '../core/format.js';
+import { storeById, revenueForDay, revenueValues, totalize, revenueKey, salesByStore } from '../domain/logic.js';
+import { revenueDocument } from '../domain/documents.js';
+import { backLink, parsePeriod, periodLabel, downloadCSV } from './common.js';
+
+const MOD = 'faturacao-lojas';
+const base = `#/modulo/${MOD}`;
+let query = '';
+
+export function render({ storeId, year, month } = {}) {
+  const info = moduleInfo(MOD);
+  const store = storeId ? storeById(storeId) : null;
+  if (!store) {
+    setHeader({ title: info.name, eyebrow: 'Faturação Lojas', lead: 'Escolhe a loja para registar a faturação diária.' });
+    const monthTotals = new Map(salesByStore(currentMonth(), false).map(r => [r.id, r.total]));
+    const wrap = h('div');
+    const draw = () => wrap.replaceChildren(storeDirectory({ hrefFor: s => `${base}/loja/${encodeURIComponent(s.id)}`, subtitleFor: s => 'Este mês: ' + money(monthTotals.get(s.id) || 0), mode: 'revenue', query }));
+    draw();
+    pageEl().replaceChildren(h('div', { class: 'toolbar' }, h('div', { class: 'grow' }, searchBox('Pesquisar loja ou evento', query, v => { query = v; draw(); }))), wrap);
+    return;
+  }
+  const period = parsePeriod(year, month);
+  if (!period) {
+    setHeader({ title: store.name, eyebrow: info.name + ' · ' + store.city, lead: 'Escolhe o mês a consultar ou preencher.' });
+    pageEl().replaceChildren(backLink(base, 'Todas as lojas'), periodPicker({ hrefFor: (y, m) => `${base}/loja/${encodeURIComponent(store.id)}/${y}/${m}` }));
+    return;
+  }
+  renderMonth(info, store, period.year, period.month);
+}
+
+function renderMonth(info, store, y, m) {
+  const hrefFor = (yy, mm) => `${base}/loja/${encodeURIComponent(store.id)}/${yy}/${mm}`;
+  setHeader({ title: store.name, eyebrow: `${info.name} · ${periodLabel(y, m)}`, lead: 'Introduz o valor faturado em cada dia. Um dia a 0 € conta como loja fechada. Grava automaticamente.',
+    actions: [monthNavigation(y, m, hrefFor),
+      button('PDF', { kind: 'primary', icon: 'print', onClick: () => previewPdf('Faturação mensal', revenueDocument(store, y, m), `Faturação ${store.name} ${MONTHS[m - 1]} ${y}`) }),
+      button('CSV', { icon: 'download', onClick: () => downloadCSV([['Data', 'Dia', 'Estado', 'Faturação (€)'], ...revenueValues(store.id, y, m).map((v, i) => [cellDate(y, m, i + 1), WEEKDAYS[weekday(y, m, i + 1)], v > 0 ? 'Loja aberta' : 'Loja fechada', euro.format(v)])], `Miriam360-Faturacao-${store.name}-${y}-${String(m).padStart(2, '0')}.csv`) })] });
+  const kpis = h('div');
+  const totalCell = h('td', { class: 'money' }), avgCell = h('td', { class: 'money' });
+  const refresh = () => {
+    const t = totalize(revenueValues(store.id, y, m));
+    kpis.replaceChildren(summaryChips([['Total faturado', money(t.total), true], ['Dias de loja aberta', t.open], ['Dias de loja fechada', t.closed], ['Média por dia aberto', money(t.average)]]));
+    totalCell.textContent = money(t.total);
+    avgCell.textContent = money(t.average);
+  };
+  const todayIso = today();
+  const body = h('tbody');
+  for (let d = 1; d <= daysIn(y, m); d++) {
+    const date = cellDate(y, m, d), w = weekday(y, m, d), amount = revenueForDay(store.id, date);
+    const badge = h('span', { class: 'badge ' + (amount > 0 ? 'ok' : ''), text: amount > 0 ? 'Loja aberta' : 'Loja fechada' });
+    const input = h('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: '16', value: euro.format(amount), 'aria-label': 'Faturação de ' + date });
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('input', () => {
+      const parsed = parseEuro(input.value);
+      input.classList.toggle('invalid', parsed === null);
+      if (parsed === null) return;
+      setData('dailyRevenue', revenueKey(store.id, date), parsed);
+      badge.className = 'badge ' + (parsed > 0 ? 'ok' : '');
+      badge.textContent = parsed > 0 ? 'Loja aberta' : 'Loja fechada';
+      refresh();
+    });
+    input.addEventListener('blur', () => {
+      const parsed = parseEuro(input.value);
+      input.classList.remove('invalid');
+      input.value = euro.format(parsed === null ? revenueForDay(store.id, date) : parsed);
+    });
+    body.append(h('tr', { class: [w === 0 || w === 6 ? 'weekend' : '', date === todayIso ? 'is-today' : ''].join(' ').trim() || null },
+      h('td', { class: 'nowrap' }, h('strong', { text: String(d).padStart(2, '0') }), ' ', h('span', { class: 'muted', text: WEEKDAYS[w] })),
+      h('td', {}, badge),
+      h('td', {}, h('div', { class: 'amount' }, input, h('span', { class: 'muted', text: '€' })))));
+  }
+  refresh();
+  pageEl().replaceChildren(
+    backLink(`${base}/loja/${encodeURIComponent(store.id)}`, 'Mudar de mês'),
+    kpis,
+    h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+      h('thead', {}, h('tr', {}, h('th', { text: 'Dia' }), h('th', { text: 'Estado da loja' }), h('th', { class: 'money', text: 'Faturação' }))),
+      body,
+      h('tfoot', {}, h('tr', {}, h('td', { colspan: '2', text: 'Total do mês' }), totalCell), h('tr', {}, h('td', { colspan: '2', text: 'Média por dia aberto' }), avgCell)))));
+}

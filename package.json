@@ -1,0 +1,20 @@
+{
+  "name": "miriam360",
+  "version": "50.0.0",
+  "private": true,
+  "description": "Miriam 360 · Lojas & Pessoas — web (GitHub Pages), Windows (Tauri) e Android (Capacitor).",
+  "scripts": {
+    "desktop:icons": "tauri icon www/icons/icon-512.png",
+    "desktop:build": "tauri build",
+    "android:add": "cap add android",
+    "android:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0",
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

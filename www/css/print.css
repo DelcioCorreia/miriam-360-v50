@@ -1,0 +1,55 @@
+/* Miriam 360 · Documentos A4 horizontais (pré-visualização e impressão / PDF). */
+.sheet-a4 {
+  width: 297mm; min-height: 210mm; padding: 11mm 12mm; background: #fff; color: #161a2b;
+  font: 10pt/1.35 "Segoe UI", Inter, Roboto, Arial, sans-serif; display: flex; flex-direction: column; gap: 4mm;
+}
+.sheet-a4 h1 { margin: 0; font-size: 16pt; letter-spacing: -.01em; }
+.sheet-a4 p { margin: 0; }
+.doc-head { display: flex; justify-content: space-between; gap: 8mm; align-items: flex-start; padding-bottom: 3mm; border-bottom: 2px solid #3a6df0; }
+.doc-head .kicker { font-size: 8pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #3a6df0; }
+.doc-head .sub { color: #5d6275; font-size: 9pt; }
+.doc-head .right { text-align: right; }
+.doc-head .right strong { display: block; font-size: 13pt; }
+.doc-head .right span { color: #5d6275; font-size: 9pt; }
+.doc-details { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+.doc-details div { background: #f3f5fb; border-radius: 3mm; padding: 2.5mm 3.5mm; }
+.doc-details h3 { margin: 0 0 1mm; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .06em; color: #5d6275; }
+.doc-details p { font-size: 9pt; }
+.doc-worktime { font-size: 9pt; background: #eef3ff; border-radius: 3mm; padding: 2mm 3.5mm; }
+.doc-table { width: 100%; border-collapse: collapse; font-size: 8.6pt; }
+.doc-table th { background: #1d2440; color: #fff; text-align: left; padding: 1.6mm 2mm; font-weight: 600; }
+.doc-table td { padding: 1.1mm 2mm; border-bottom: .25mm solid #e1e4ee; vertical-align: top; }
+.doc-table tr.weekend td { background: #f4f6fd; }
+.doc-table td.money, .doc-table th.money { text-align: right; font-variant-numeric: tabular-nums; }
+.doc-table .shift { color: #3a6df0; font-size: 7.5pt; font-weight: 600; }
+.doc-foot { margin-top: auto; display: flex; justify-content: space-between; gap: 6mm; font-size: 7.5pt; color: #7a8092; padding-top: 2mm; border-top: .25mm solid #e1e4ee; }
+.doc-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; }
+.doc-stats div { background: #f3f5fb; border-radius: 3mm; padding: 2mm 3mm; display: flex; justify-content: space-between; align-items: baseline; }
+.doc-stats span { font-size: 8pt; color: #5d6275; }
+.doc-stats strong { font-size: 13pt; }
+.doc-person { display: flex; gap: 4mm; align-items: baseline; }
+.doc-person strong { font-size: 13pt; }
+.doc-person span { color: #5d6275; }
+.doc-tag-work { color: #2453d6; font-weight: 700; }
+.doc-tag-holiday { color: #17a46a; font-weight: 700; }
+.doc-tag-rest { color: #7a8092; }
+.doc-receipt { display: grid; gap: 3mm; font-size: 8.5pt; margin-top: 2mm; }
+.doc-meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; }
+.doc-meta div { background: #f3f5fb; border-radius: 3mm; padding: 2mm 3mm; }
+.doc-meta small { display: block; font-size: 7.5pt; color: #5d6275; text-transform: uppercase; letter-spacing: .05em; }
+.doc-total { display: flex; justify-content: space-between; align-items: center; background: #0f7b5a; color: #fff; border-radius: 3mm; padding: 3mm 5mm; }
+.doc-total strong { font-size: 17pt; }
+.doc-group-title { display: flex; justify-content: space-between; align-items: center; margin-top: 2mm; font-size: 11pt; }
+.doc-group-title h2 { margin: 0; font-size: 12pt; }
+.doc-summary { display: flex; gap: 5mm; justify-content: flex-end; font-size: 9.5pt; }
+.doc-summary b { margin-left: 2mm; }
+
+@media print {
+  @page { size: A4 landscape; margin: 0; }
+  html, body { background: #fff !important; }
+  body.printing > *:not(#print-root) { display: none !important; }
+  body.printing #print-root { display: block !important; }
+  #print-root .sheet-a4 { box-shadow: none; break-after: page; }
+  #print-root .sheet-a4:last-child { break-after: auto; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

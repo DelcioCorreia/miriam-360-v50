@@ -1,0 +1,10 @@
+// Ligação ao backend Supabase. A chave "anon/publishable" é pública por natureza:
+// o acesso aos dados é controlado no servidor (funções e perfis).
+export const CONFIG = Object.freeze({
+  supabaseUrl: 'https://zuijfhszkjzvarpnnaic.supabase.co',
+  supabaseKey: 'sb_publishable_Rmm32R3ospmkNpCSBPbrfg_IRcdHB-X',
+  appName: 'Miriam 360',
+  version: '50.0.0',
+  years: [2026, 2027, 2028],
+  pollMs: 15000
+});
