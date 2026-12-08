@@ -38,6 +38,19 @@ function storeTokens(data) {
   });
 }
 
+// Várias janelas/separadores partilham a mesma sessão: quando outra janela renova ou termina a sessão,
+// esta adota logo o novo estado (evita reutilizar um código de renovação já gasto, que o servidor trata
+// como suspeito e responde terminando a sessão em todas as janelas).
+const sameTokens = (a, b) => (a?.refresh_token || null) === (b?.refresh_token || null);
+function adoptStored() {
+  const stored = readSession();
+  if (sameTokens(stored, session)) return false;
+  session = stored;
+  for (const fn of listeners) fn(session);
+  return true;
+}
+try { window.addEventListener('storage', e => { if (e.key === SESSION_KEY || e.key === null) adoptStored(); }); } catch { /* sem janela */ }
+
 export const isConfigured = () => !/YOUR-PROJECT|YOUR-PUBLISHABLE/.test(CONFIG.supabaseUrl + CONFIG.supabaseKey);
 export const getSession = () => session;
 export const onSessionChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -83,27 +96,38 @@ function translate(message) {
   return text;
 }
 
+const expiresSoon = s => !s || s.expires_at * 1000 - Date.now() < 60_000;
+
 async function accessToken() {
+  adoptStored();
   if (!session) return null;
-  const expiresSoon = session.expires_at * 1000 - Date.now() < 60_000;
-  if (expiresSoon) await refresh();
+  if (expiresSoon(session)) await refresh();
   return session?.access_token || null;
 }
 
-export async function refresh() {
+// Só uma janela renova de cada vez (Web Locks); as outras esperam e usam o resultado.
+const withRefreshLock = job => (navigator.locks?.request ? navigator.locks.request('miriam360-refresh', job) : job());
+
+export async function refresh({ force = false } = {}) {
   if (!session?.refresh_token) return null;
   if (!refreshing) {
-    refreshing = (async () => {
+    const used = session.refresh_token;
+    refreshing = withRefreshLock(async () => {
       try {
+        // Outra janela pode ter renovado enquanto esperávamos: usar essa sessão.
+        adoptStored();
+        if (!session) return;
+        if (session.refresh_token !== used && !expiresSoon(session)) return;
+        if (!force && !expiresSoon(session)) return;
         const data = await request('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: session.refresh_token }, auth: false });
         storeTokens(data);
       } catch (error) {
-        if (error.status === 400 || error.status === 401) writeSession(null);
-        else throw error;
-      } finally {
-        refreshing = null;
+        if (error.status === 400 || error.status === 401) {
+          // Só termina a sessão se nenhuma outra janela tiver entretanto obtido uma válida.
+          if (!adoptStored() || expiresSoon(session)) writeSession(null);
+        } else throw error;
       }
-    })();
+    }).finally(() => { refreshing = null; });
   }
   await refreshing;
   return session;
@@ -129,7 +153,7 @@ export async function rpc(name, args = {}, { anon = false } = {}) {
     return await request('/rest/v1/rpc/' + name, { body: args, auth: !anon });
   } catch (error) {
     if (error.status === 401 && !anon && session) {
-      await refresh();
+      await refresh({ force: true });
       if (session) return request('/rest/v1/rpc/' + name, { body: args });
     }
     throw error;

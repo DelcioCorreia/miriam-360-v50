@@ -4,7 +4,7 @@ export const CONFIG = Object.freeze({
   supabaseUrl: 'https://zuijfhszkjzvarpnnaic.supabase.co',
   supabaseKey: 'sb_publishable_Rmm32R3ospmkNpCSBPbrfg_IRcdHB-X',
   appName: 'Miriam 360',
-  version: '50.0.4',
+  version: '50.0.5',
   years: [2027, 2028, 2029, 2030],
   pollMs: 15000
 });

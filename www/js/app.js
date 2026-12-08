@@ -124,7 +124,13 @@ function showConflicts(keys) {
       { label: 'Manter a minha', kind: 'primary', onClick: (e, s) => { resolveConflicts(true); s.close(); toast('As tuas alterações vão ser enviadas.'); } }] });
 }
 
+let sessionUser = getSession()?.user?.id || null;
 onSessionChange(async session => {
+  const user = session?.user?.id || null;
+  const switched = Boolean(session && sessionUser && user !== sessionUser);
+  if (session) sessionUser = user;
+  // Outra janela entrou com outra conta: recarregar para não misturar dados.
+  if (switched && mounted) { stopSync(); location.hash = '#/'; location.reload(); return; }
   if (session || !mounted) return;
   // Sessão expirada: os dados locais (incluindo alterações por enviar) ficam guardados
   // para o mesmo utilizador; o encerramento explícito de sessão já os apagou.
