@@ -1,0 +1,66 @@
+# Cópia de segurança semanal e encriptada de TODOS os dados (operação, RH, perfis e auditoria).
+# • Corre às segundas-feiras às 03:00 (UTC) e pode ser lançada à mão em Actions → Cópia de segurança → Run workflow.
+# • O ficheiro é encriptado (AES-256) com a palavra-passe BACKUP_PASSWORD antes de sair do servidor de compilação;
+#   os dados nunca aparecem em claro nos registos nem nos ficheiros guardados.
+# • Cada cópia fica 90 dias em Actions → execução → Artifacts.
+# Segredos necessários (Settings → Secrets and variables → Actions):
+#   SUPABASE_SECRET_KEY  chave secreta do projeto Supabase (Settings → API Keys → Secret keys)
+#   BACKUP_PASSWORD      palavra-passe longa só para as cópias (guarda-a num gestor de palavras-passe)
+name: Cópia de segurança
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exportar e encriptar
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_SECRET_KEY:-}" ] || [ -z "${BACKUP_PASSWORD:-}" ]; then
+            echo "::error::Faltam os segredos SUPABASE_SECRET_KEY e/ou BACKUP_PASSWORD (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          if [ ${#BACKUP_PASSWORD} -lt 16 ]; then
+            echo "::error::BACKUP_PASSWORD deve ter pelo menos 16 caracteres."
+            exit 1
+          fi
+          url=$(grep -oE "supabaseUrl: '[^']+'" www/js/config.js | cut -d"'" -f2)
+          # Chaves novas (sb_secret_…) vão só no cabeçalho apikey; as antigas (JWT) também em Authorization.
+          auth=()
+          case "$SUPABASE_SECRET_KEY" in eyJ*) auth=(-H "Authorization: Bearer $SUPABASE_SECRET_KEY");; esac
+          umask 077
+          plain="$RUNNER_TEMP/backup.json"
+          status=$(curl -s -o "$plain" -w '%{http_code}' -X POST "$url/rest/v1/rpc/miriam_backup_export" \
+            -H "apikey: $SUPABASE_SECRET_KEY" "${auth[@]}" -H "Content-Type: application/json" -d '{}')
+          if [ "$status" != "200" ]; then
+            rm -f "$plain"
+            echo "::error::O servidor respondeu HTTP $status. Confirma a chave secreta e que o projeto não está suspenso."
+            exit 1
+          fi
+          records=$(jq '.records | length' "$plain")
+          profiles=$(jq '.profiles | length' "$plain")
+          [ "$(jq -r '.app' "$plain")" = "Miriam 360" ] || { rm -f "$plain"; echo "::error::Resposta inesperada do servidor."; exit 1; }
+          stamp=$(date -u +%Y-%m-%d)
+          mkdir -p out
+          openssl enc -aes-256-cbc -pbkdf2 -iter 300000 -salt -in "$plain" -out "out/Miriam360-backup-$stamp.json.enc" -pass env:BACKUP_PASSWORD
+          shred -u "$plain" 2>/dev/null || rm -f "$plain"
+          echo "Cópia de $stamp: $records registos, $profiles contas (encriptada)." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Miriam360-backup-${{ env.STAMP }}
+          path: out/*.enc
+          retention-days: 90
+          if-no-files-found: error

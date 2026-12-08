@@ -1,0 +1,31 @@
+# Mantém o projeto Supabase (plano gratuito) ativo: sem uso durante 7 dias, o Supabase suspende-o.
+# A cada 3 dias faz um pedido simples ao servidor, com a chave pública da app (a mesma do site).
+name: Manter servidor ativo
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pedido ao servidor
+        run: |
+          url=$(grep -oE "supabaseUrl: '[^']+'" www/js/config.js | cut -d"'" -f2)
+          key=$(grep -oE "supabaseKey: '[^']+'" www/js/config.js | cut -d"'" -f2)
+          for attempt in 1 2 3; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url/rest/v1/rpc/miriam_needs_setup" \
+              -H "apikey: $key" -H "Content-Type: application/json" -d '{}')
+            echo "Tentativa $attempt: HTTP $status"
+            [ "$status" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "::error::O servidor não respondeu. Se estiver suspenso, reativa-o no painel do Supabase (Restore project)."
+          exit 1

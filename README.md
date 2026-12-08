@@ -52,6 +52,28 @@ git push origin v50.0.0
 
 O APK é uma compilação *debug*, instalável diretamente no telemóvel (é preciso autorizar «fontes desconhecidas»). Para a Play Store será preciso uma chave de assinatura.
 
+## Manutenção automática (plano gratuito do Supabase)
+
+| Tarefa | Quando | Ficheiro |
+|---|---|---|
+| Manter o servidor ativo (o Supabase suspende projetos gratuitos ao fim de 7 dias sem uso) | A cada 3 dias | `.github/workflows/keepalive.yml` |
+| Cópia de segurança encriptada de todos os dados (incluindo RH) | Segundas-feiras, 03:00 UTC | `.github/workflows/backup.yml` |
+
+A cópia precisa de dois segredos em **Settings → Secrets and variables → Actions**: `SUPABASE_SECRET_KEY` (chave secreta do Supabase) e `BACKUP_PASSWORD` (palavra-passe longa, guardada num gestor de palavras-passe). Cada cópia fica 90 dias em **Actions → Cópia de segurança → execução → Artifacts**.
+
+> O GitHub desliga as tarefas agendadas de repositórios públicos sem alterações durante 60 dias (e avisa por email antes). Se isso acontecer, basta reativá-las em **Actions**.
+
+### Abrir uma cópia de segurança
+
+1. Descarregar o artefacto e extrair o ficheiro `Miriam360-backup-AAAA-MM-DD.json.enc`.
+2. No PowerShell, na pasta do ficheiro (o `openssl` vem com o Git para Windows):
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Git\usr\bin\openssl.exe" enc -d -aes-256-cbc -pbkdf2 -iter 300000 -in Miriam360-backup-AAAA-MM-DD.json.enc -out Miriam360-backup.json
+```
+
+3. Introduzir a `BACKUP_PASSWORD`. O ficheiro `Miriam360-backup.json` contém dados pessoais: apaga-o quando já não precisares dele.
+
 ## Estrutura
 
 ```
