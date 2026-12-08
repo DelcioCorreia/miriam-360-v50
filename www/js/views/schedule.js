@@ -7,7 +7,7 @@ import { storeDirectory, searchBox, periodPicker, monthNavigation, previewPdf, s
 import { MONTHS, WEEKDAYS, DAYS_SHORT, cellDate, daysIn, weekday, today, formatClock, fmtHours, parseHours, monthWeeks, normalize, ptDate } from '../core/format.js';
 import { hasSlots, enabledTurns, turnLabel, turnNumber, legalCompany, legalWorktime, HEADQUARTERS } from '../domain/stores.js';
 import { storeById, labelStore, employeeName, isEvent, getSlot, setSlot, slotSettings, saveSlotSettings, employeesInMonth, addEmployeeToMonth, getShift, shiftKey,
-  workplaceData, eventMonthData, saveEventMonth, eventDayData, saveEventAssignments, EVENT_MAX, eventShiftHours, STORE_CLOSED, STORE_CLOSED_LABEL } from '../domain/logic.js';
+  workplaceData, eventMonthData, saveEventMonth, eventDayData, saveEventAssignments, EVENT_MAX, eventShiftHours, STORE_CLOSED, STORE_CLOSED_LABEL, otherStoresOnDay, removeFromStoreOnDay } from '../domain/logic.js';
 import { slotsDocument, eventDocument } from '../domain/documents.js';
 import { backLink, parsePeriod, periodLabel, segmented, cardHead, downloadCSV } from './common.js';
 import { openEmployeeSheet } from './people.js';
@@ -101,6 +101,39 @@ function openWorkplace(store, y, m) {
     } }] });
 }
 
+// ─── Alerta: a mesma pessoa noutra loja no mesmo dia ─────────────────────
+// Devolve true para continuar a atribuição nesta loja; false para cancelar.
+async function resolveDoubleBooking(store, employeeId, y, m, d) {
+  const emp = state.employees.find(e => e.id === employeeId);
+  if (!emp) return true;
+  const others = otherStoresOnDay(emp, y, m, d, store.id);
+  if (!others.length) return true;
+  const many = others.length > 1;
+  const where = others.length > 2 ? others.slice(0, -1).map(o => o.name).join(', ') + ' e ' + others.at(-1).name : others.map(o => o.name).join(' e ');
+  const here = labelStore(store.id);
+  const choice = await new Promise(resolve => {
+    let result = 'cancel', api = null;
+    const option = (n, label, value, kind) => h('button', { type: 'button', class: 'btn conflict-option' + (kind ? ' ' + kind : ''), onclick: () => { result = value; api.close(); } },
+      h('span', { class: 'conflict-num', text: String(n) }), h('span', { text: label }));
+    api = sheet({ title: 'Alerta', subtitle: `${ptDate(cellDate(y, m, d))} · ${here}`,
+      content: [
+        h('div', { class: 'notice warn' }, h('span', { html: icon('alert', 20, 2), style: { display: 'contents' } }),
+          h('span', {}, 'Este colaborador ', h('strong', { text: emp.name }), ` já está a trabalhar neste dia ${many ? 'nas lojas' : 'na loja'} `, h('strong', { text: where }),
+            others.some(o => o.details.length) ? ' (' + others.map(o => (many ? o.name + ': ' : '') + o.details.join(', ')).join('; ') + ')' : '', '. Queres mesmo avançar?')),
+        h('div', { class: 'conflict-options' },
+          option(1, `Eliminar o colaborador ${emp.name} ${many ? 'das lojas' : 'da loja'} ${where} e deixar aqui nesta loja (${here})`, 'move', 'btn-danger'),
+          option(2, `Deixar o colaborador ${emp.name} ${many ? 'em todas as lojas' : 'nas duas lojas'}`, 'both'),
+          option(3, `Cancelar e deixar o colaborador ${emp.name} ${many ? 'nas lojas' : 'na loja'} ${where}`, 'cancel', 'btn-primary'))],
+      onClose: () => resolve(result) });
+  });
+  if (choice === 'cancel') return false;
+  if (choice === 'move') {
+    batch(() => { for (const o of others) removeFromStoreOnDay(emp, o.storeId, y, m, d); });
+    toast(`${emp.name} foi retirado(a) ${many ? 'das lojas' : 'da loja'} ${where} neste dia.`);
+  }
+  return true;
+}
+
 // ─── Mapa de turnos fixos ─────────────────────────────────────────────────
 function renderSlots(content, store, y, m) {
   const days = daysIn(y, m), turns = enabledTurns(store.id), config = slotSettings(store.id, y, m);
@@ -158,6 +191,7 @@ function renderSlots(content, store, y, m) {
         const before = getSlot(store.id, y, m, d, t), value = select.value;
         if (value === before) return;
         if (value && value !== STORE_CLOSED && !await ensureWorkAllowed(value, date)) { select.value = before; return; }
+        if (value && value !== STORE_CLOSED && !await resolveDoubleBooking(store, value, y, m, d)) { select.value = before; return; }
         setSlot(store.id, y, m, d, t, value);
         paint(value);
         updateStats();
@@ -322,6 +356,10 @@ function openShift(store, emp, date, again, fromSlots = null) {
         if (value.type === 'Trabalho' && (!value.start || !value.end || value.start === value.end)) return s.feedback('Indica uma hora de início e fim diferentes.');
         if (!(value.break >= 0 && value.break <= 480)) return s.feedback('Pausa inválida (0 a 480 minutos).');
         if (value.type === 'Trabalho' && !await ensureWorkAllowed(emp.id, date)) return s.feedback('Férias aprovadas neste dia. Não é possível atribuir trabalho.');
+        if (mode === 'plan' && value.type === 'Trabalho' && entry?.type !== 'Trabalho') {
+          const [yy, mm, dd] = date.split('-').map(Number);
+          if (!await resolveDoubleBooking(store, emp.id, yy, mm, dd)) return s.feedback(`Cancelado: ${emp.name} fica na outra loja neste dia.`);
+        }
         setData('shifts', key, value);
         s.close(); toast('Registo do dia guardado.');
         again();
@@ -398,6 +436,7 @@ function renderEvent(content, store, y, m) {
         } else if (person.value) next.push({ employeeId: person.value, shift: '' });
         const added = person.value && person.value !== a.employeeId ? person.value : '';
         if (added && !await ensureWorkAllowed(added, date)) { person.value = a.employeeId; return; }
+        if (added && !await resolveDoubleBooking(store, added, y, m, d)) { person.value = a.employeeId; return; }
         if (!saveEventAssignments(store.id, y, m, d, next)) { toast('Não foi possível guardar: máximo de 5 colaboradores, sem repetições.'); return again(); }
         again();
       };

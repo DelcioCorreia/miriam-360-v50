@@ -176,6 +176,33 @@ export function personScheduleEntries(emp, y, m) {
   for (const list of result.values()) list.sort((a, b) => a.start.localeCompare(b.start) || a.store.localeCompare(b.store, 'pt'));
   return result;
 }
+// ─── Mesma pessoa em lojas diferentes no mesmo dia ───────────────────────
+// Lojas (além de exceptStoreId) onde a pessoa já trabalha no dia d: [{ storeId, name, details }].
+export function otherStoresOnDay(emp, y, m, d, exceptStoreId) {
+  const byStore = new Map();
+  for (const e of personScheduleEntries(emp, y, m).get(d) || []) {
+    if (e.storeId === exceptStoreId) continue;
+    if (!byStore.has(e.storeId)) byStore.set(e.storeId, { storeId: e.storeId, name: labelStore(e.storeId), details: [] });
+    byStore.get(e.storeId).details.push(e.turn + (e.start && e.end ? ' · ' + e.start + '–' + e.end : ''));
+  }
+  return [...byStore.values()];
+}
+// Retira a pessoa da escala prevista de uma loja nesse dia (mapa de turnos, evento ou horário por pessoa).
+export function removeFromStoreOnDay(emp, storeId, y, m, d) {
+  const store = storeById(storeId);
+  if (!store) return;
+  if (isEventStore(store)) {
+    const rec = eventDayData(storeId, y, m, d);
+    const keep = rec.employeeIds.filter(id => !validRef(id, emp)).map(id => ({ employeeId: id, shift: rec.employeeShifts[id] || '' }));
+    if (keep.length !== rec.employeeIds.length) saveEventAssignments(storeId, y, m, d, keep);
+  } else if (hasSlots(storeId)) {
+    for (const t of enabledTurns(storeId)) { const ref = getSlot(storeId, y, m, d, t); if (ref && validRef(ref, emp)) setSlot(storeId, y, m, d, t, ''); }
+  } else {
+    const key = shiftKey(storeId, emp.id, cellDate(y, m, d), 'plan');
+    if (getData('shifts', key)?.type === 'Trabalho') setData('shifts', key, undefined);
+  }
+}
+
 export const personDayKey = (employeeId, date) => employeeId + '::' + date;
 export function personDayStatus(employeeId, date) {
   if (approvedLeaveOn(employeeId, date)) return 'Férias';
