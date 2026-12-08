@@ -1,10 +1,12 @@
 // Vencimentos Colaboradores (detalhe diário) e Vencimentos Totais (resumo do mês).
-import { h, options, confirmSheet, emptyState } from '../core/dom.js';
+import { h, options, confirmSheet, emptyState, toast } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
-import { state, employeesSorted, rhWrite, loadRh } from '../core/store.js';
+import { state, employeesSorted, rhWrite, loadRh, setData, batch } from '../core/store.js';
 import { setHeader, pageEl, moduleInfo, button } from '../ui/shell.js';
 import { MONTHS, money, monthKey, initials, euro } from '../core/format.js';
-import { payrollFind, payrollEmpty, payrollCalculate, payrollDocId, COMMISSION } from '../domain/logic.js';
+import { payrollFind, payrollEmpty, payrollCalculate, payrollDocId, COMMISSION, syncStaffRevenue } from '../domain/logic.js';
+import { payslipDocument } from '../domain/documents.js';
+import { previewPdf } from '../ui/widgets.js';
 import { defaultPeriod, segmented, downloadCSV } from './common.js';
 import { rhReady } from './rh.js';
 import { CONFIG } from '../config.js';
@@ -118,7 +120,12 @@ function renderDetail(periodCard, emp, redraw) {
     h('div', { class: 'card' },
       h('div', { class: 'card-head' },
         h('div', {}, h('a', { class: 'back-link', href: '#/modulo/vencimentos-colaboradores', html: icon('back', 18, 2.2) + '<span>Todos os colaboradores</span>' }), h('h2', { text: emp.name }), h('p', { text: MONTHS[view.month - 1] + ' ' + view.year })),
-        h('div', { class: 'toolbar' }, statusEl, button('Recarregar', { icon: 'sync', small: true, onClick: async () => {
+        h('div', { class: 'toolbar' }, statusEl,
+          button('Folha de vencimento', { kind: 'primary', icon: 'print', small: true, onClick: () => {
+            const current = docFor(emp);
+            previewPdf('Folha de vencimento', payslipDocument(emp, current, payrollCalculate(emp, current, view.year, view.month), view.year, view.month), `Vencimento ${emp.name} ${MONTHS[view.month - 1]} ${view.year}`, { portrait: true });
+          } }),
+          button('Recarregar', { icon: 'sync', small: true, onClick: async () => {
           if (busy) return;
           if (dirty && !await confirmSheet({ title: 'Recarregar da nuvem', message: 'Descartar os valores ainda não guardados e recuperar os valores atuais?', confirm: 'Recarregar', danger: true })) return;
           clearTimeout(saveTimer); draft = null; dirty = false;
@@ -132,6 +139,15 @@ function renderDetail(periodCard, emp, redraw) {
     h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, ['Dia', 'Local de trabalho', 'Vencimento base', 'Faturado', 'Comissão', 'Taxa'].map((t, i) => h('th', { class: i >= 2 ? 'money' : null, text: t })))),
       body)));
+}
+
+// Soma o faturado de cada colaborador na loja onde trabalhou nesse dia (Faturação Lojas).
+function applyStaffRevenue(period) {
+  const [y, m] = String(period).split('-').map(Number);
+  if (!y || !m) return 0;
+  const changes = syncStaffRevenue(y, m);
+  if (changes.length) batch(() => { for (const [key, value] of changes) setData('dailyRevenue', key, value); });
+  return changes.length;
 }
 
 function queueSave() {
@@ -150,7 +166,8 @@ async function commit() {
   busy = true;
   try {
     await rhWrite({ kind: 'salarios', id, value: payload });
-    if (JSON.stringify(draft) === snapshot) { dirty = false; draft = null; say('✓ Guardado na nuvem', 'ok'); }
+    const filled = applyStaffRevenue(payload.month);
+    if (JSON.stringify(draft) === snapshot) { dirty = false; draft = null; say('✓ Guardado na nuvem' + (filled ? ' · faturação das lojas atualizada' : ''), 'ok'); }
   } catch (error) {
     say(error.status === 409 ? 'Conflito com outra edição. Os valores introduzidos permanecem no ecrã. Recarrega depois de rever.' : 'Falha ao guardar: ' + error.message + '. Os valores não foram eliminados.', 'error');
   } finally {
@@ -175,7 +192,17 @@ function renderTotals(periodCard) {
   pageEl().replaceChildren(periodCard,
     summary([['TOTAL DE COLABORADORES', String(emps.length)], ['TOTAL DE DIAS DE TRABALHO', String(totals.days)], ['ORDENADO BASE', money(totals.base)],
       ['COMISSÕES (2%)', money(totals.commission)], ['DESCONTOS', money(totals.deductions), 'discount'], ['TOTAL A PAGAR', money(totals.net), 'final']]),
-    h('div', { class: 'toolbar', style: { justifyContent: 'flex-end' } }, button('Exportar CSV', { icon: 'download', small: true, onClick: csv })),
+    h('div', { class: 'toolbar', style: { justifyContent: 'flex-end' } },
+      button('Atualizar faturação das lojas', { icon: 'sync', small: true, onClick: () => {
+        const n = applyStaffRevenue(periodKey());
+        toast(n ? `Faturação das lojas atualizada (${n} ${n === 1 ? 'dia' : 'dias'}).` : 'A faturação das lojas já está atualizada.');
+      } }),
+      button('Folhas de vencimento (PDF)', { icon: 'print', small: true, onClick: () => {
+        const docs = lines.filter(l => l.r.days || l.r.net).map(l => payslipDocument(l.emp, l.doc, l.r, view.year, view.month));
+        if (!docs.length) return toast('Ainda não há vencimentos neste mês.');
+        previewPdf('Folhas de vencimento', docs.join(''), `Vencimentos ${MONTHS[view.month - 1]} ${view.year}`, { portrait: true });
+      } }),
+      button('Exportar CSV', { icon: 'download', small: true, onClick: csv })),
     h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, ['Colaborador', 'Locais de trabalho', 'Modelo', 'Dias', 'Base', 'Faturado', 'Comissões', 'A pagar'].map((t, i) => h('th', { class: i >= 3 ? 'money' : null, text: t })))),
       h('tbody', {}, lines.map(l => h('tr', { class: 'clickable', onclick: () => { location.hash = '#/modulo/vencimentos-colaboradores/pessoa/' + encodeURIComponent(l.emp.id); } },

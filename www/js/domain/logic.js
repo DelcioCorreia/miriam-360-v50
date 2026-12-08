@@ -263,4 +263,41 @@ export function payrollCalculate(emp, doc, y, m) {
   const deductions = Number(doc.deductions || 0);
   return { rows, days, base, billed, commission, deductions, net: Math.round((base + commission - deductions) * 100) / 100, average: days ? (base + commission - deductions) / days : 0 };
 }
+// ─── Faturação dos colaboradores → faturação das lojas ───────────────────
+// O valor faturado por cada colaborador num dia (Vencimentos) é somado na loja onde trabalhou
+// nesse dia (lida dos horários). Valores automáticos ficam marcados { value, auto: true };
+// um valor escrito à mão na Faturação Lojas tem prioridade e não é substituído.
+export function staffBilledFor(y, m) {
+  const ym = monthKey(y, m), totals = new Map();
+  for (const doc of state.rh.salarios) {
+    if (doc?.month !== ym || !doc.billed || typeof doc.billed !== 'object') continue;
+    const emp = state.employees.find(e => e.id === doc.employeeId);
+    if (!emp) continue;
+    const plan = personScheduleEntries(emp, y, m);
+    for (const [day, raw] of Object.entries(doc.billed)) {
+      const n = Number(raw), d = Number(day);
+      if (!Number.isFinite(n) || n <= 0 || !plan.has(d)) continue;
+      const entry = plan.get(d)[0];
+      if (!entry?.storeId) continue;
+      const key = revenueKey(entry.storeId, cellDate(y, m, d));
+      totals.set(key, Math.round(((totals.get(key) || 0) + n) * 100) / 100);
+    }
+  }
+  return totals;
+}
+export const isAutoRevenue = v => Boolean(v && typeof v === 'object' && v.auto);
+export function syncStaffRevenue(y, m) {
+  const totals = staffBilledFor(y, m), prefix = monthKey(y, m) + '-';
+  const keys = new Set(totals.keys());
+  for (const [key, value] of Object.entries(state.data.dailyRevenue)) if (isAutoRevenue(value) && key.slice(key.lastIndexOf('::') + 2).startsWith(prefix)) keys.add(key);
+  const changes = [];
+  for (const key of keys) {
+    const want = totals.get(key), current = state.data.dailyRevenue[key];
+    const manual = Object.hasOwn(state.data.dailyRevenue, key) && !isAutoRevenue(current) && numeric(current) > 0;
+    if (manual) continue;
+    if (want === undefined) { if (isAutoRevenue(current)) changes.push([key, undefined]); continue; }
+    if (!isAutoRevenue(current) || numeric(current.value) !== want) changes.push([key, { value: want, auto: true }]);
+  }
+  return changes;
+}
 export const salaryAmount = r => numeric(r.base) + numeric(r.extras) - numeric(r.deductions);

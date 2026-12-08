@@ -1,10 +1,10 @@
 // Faturação Lojas: valor diário por loja (0 = loja fechada).
 import { h } from '../core/dom.js';
-import { setData } from '../core/store.js';
+import { setData, state } from '../core/store.js';
 import { setHeader, pageEl, moduleInfo, button } from '../ui/shell.js';
 import { storeDirectory, searchBox, periodPicker, monthNavigation, previewPdf, summaryChips } from '../ui/widgets.js';
 import { MONTHS, WEEKDAYS, cellDate, daysIn, weekday, money, euro, parseEuro, today, currentMonth } from '../core/format.js';
-import { storeById, revenueForDay, revenueValues, totalize, revenueKey, salesByStore } from '../domain/logic.js';
+import { storeById, revenueForDay, revenueValues, totalize, revenueKey, salesByStore, isAutoRevenue } from '../domain/logic.js';
 import { revenueDocument } from '../domain/documents.js';
 import { backLink, parsePeriod, periodLabel, downloadCSV } from './common.js';
 
@@ -35,7 +35,7 @@ export function render({ storeId, year, month } = {}) {
 
 function renderMonth(info, store, y, m) {
   const hrefFor = (yy, mm) => `${base}/loja/${encodeURIComponent(store.id)}/${yy}/${mm}`;
-  setHeader({ title: store.name, eyebrow: `${info.name} · ${periodLabel(y, m)}`, lead: 'Introduz o valor faturado em cada dia. Um dia a 0 € conta como loja fechada. Grava automaticamente.',
+  setHeader({ title: store.name, eyebrow: `${info.name} · ${periodLabel(y, m)}`, lead: 'O faturado pelos colaboradores (Vencimentos) é somado aqui automaticamente na loja onde trabalharam. Podes corrigir qualquer dia à mão; um dia a 0 € conta como loja fechada.',
     actions: [monthNavigation(y, m, hrefFor),
       button('PDF', { kind: 'primary', icon: 'print', onClick: () => previewPdf('Faturação mensal', revenueDocument(store, y, m), `Faturação ${store.name} ${MONTHS[m - 1]} ${y}`) }),
       button('CSV', { icon: 'download', onClick: () => downloadCSV([['Data', 'Dia', 'Estado', 'Faturação (€)'], ...revenueValues(store.id, y, m).map((v, i) => [cellDate(y, m, i + 1), WEEKDAYS[weekday(y, m, i + 1)], v > 0 ? 'Loja aberta' : 'Loja fechada', euro.format(v)])], `Miriam360-Faturacao-${store.name}-${y}-${String(m).padStart(2, '0')}.csv`) })] });
@@ -51,7 +51,9 @@ function renderMonth(info, store, y, m) {
   const body = h('tbody');
   for (let d = 1; d <= daysIn(y, m); d++) {
     const date = cellDate(y, m, d), w = weekday(y, m, d), amount = revenueForDay(store.id, date);
+    const auto = isAutoRevenue(state.data.dailyRevenue[revenueKey(store.id, date)]);
     const badge = h('span', { class: 'badge ' + (amount > 0 ? 'ok' : ''), text: amount > 0 ? 'Loja aberta' : 'Loja fechada' });
+    const autoTag = h('span', { class: 'badge info', title: 'Soma automática do faturado pelos colaboradores (Vencimentos). Se escreveres um valor, passa a valer o teu.', text: 'Soma dos colaboradores', hidden: !auto });
     const input = h('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: '16', value: euro.format(amount), 'aria-label': 'Faturação de ' + date });
     input.addEventListener('focus', () => input.select());
     input.addEventListener('input', () => {
@@ -59,6 +61,7 @@ function renderMonth(info, store, y, m) {
       input.classList.toggle('invalid', parsed === null);
       if (parsed === null) return;
       setData('dailyRevenue', revenueKey(store.id, date), parsed);
+      autoTag.hidden = true;
       badge.className = 'badge ' + (parsed > 0 ? 'ok' : '');
       badge.textContent = parsed > 0 ? 'Loja aberta' : 'Loja fechada';
       refresh();
@@ -70,7 +73,7 @@ function renderMonth(info, store, y, m) {
     });
     body.append(h('tr', { class: [w === 0 || w === 6 ? 'weekend' : '', date === todayIso ? 'is-today' : ''].join(' ').trim() || null },
       h('td', { class: 'nowrap' }, h('strong', { text: String(d).padStart(2, '0') }), ' ', h('span', { class: 'muted', text: WEEKDAYS[w] })),
-      h('td', {}, badge),
+      h('td', {}, h('div', { class: 'toolbar', style: { gap: '6px' } }, badge, autoTag)),
       h('td', {}, h('div', { class: 'amount' }, input, h('span', { class: 'muted', text: '€' })))));
   }
   refresh();

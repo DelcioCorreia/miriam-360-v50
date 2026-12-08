@@ -24,13 +24,23 @@ public class MainActivity extends BridgeActivity {
     private final class PrintBridge {
         @JavascriptInterface
         public void print(final String title) {
+            printWith(title, PrintAttributes.MediaSize.ISO_A4.asLandscape());
+        }
+
+        // Folhas de vencimento: A4 vertical.
+        @JavascriptInterface
+        public void printPortrait(final String title) {
+            printWith(title, PrintAttributes.MediaSize.ISO_A4.asPortrait());
+        }
+
+        private void printWith(final String title, final PrintAttributes.MediaSize size) {
             runOnUiThread(() -> {
                 WebView webView = getBridge().getWebView();
                 PrintManager manager = (PrintManager) getSystemService(PRINT_SERVICE);
                 if (manager == null) return;
                 String name = (title == null || title.trim().isEmpty()) ? "Miriam 360" : title.trim();
                 PrintAttributes attributes = new PrintAttributes.Builder()
-                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape())
+                        .setMediaSize(size)
                         .build();
                 manager.print(name, webView.createPrintDocumentAdapter(name), attributes);
             });

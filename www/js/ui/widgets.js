@@ -82,17 +82,17 @@ export function monthNavigation(year, month, hrefFor) {
 }
 
 // ─── PDF: pré-visualização + impressão (web, desktop e Android) ───────────
-export function previewPdf(title, markup, docTitle) {
+export function previewPdf(title, markup, docTitle, { portrait = false } = {}) {
   const stage = h('div', { class: 'pdf-stage' });
   stage.innerHTML = markup;
   sheet({
-    title, subtitle: 'Documento A4 horizontal. Escolhe «Guardar como PDF» ou a impressora.', wide: true,
+    title, subtitle: `Documento A4 ${portrait ? 'vertical' : 'horizontal'}. Escolhe «Guardar como PDF» ou a impressora.`, wide: true,
     content: [stage],
-    actions: [{ label: 'Fechar', close: true }, { label: 'Guardar PDF / Imprimir', kind: 'primary', icon: 'print', onClick: (_, s) => { s.close(); printMarkup(markup, docTitle || title); } }]
+    actions: [{ label: 'Fechar', close: true }, { label: 'Guardar PDF / Imprimir', kind: 'primary', icon: 'print', onClick: (_, s) => { s.close(); printMarkup(markup, docTitle || title, { portrait }); } }]
   });
 }
 
-export function printMarkup(markup, docTitle) {
+export function printMarkup(markup, docTitle, { portrait = false } = {}) {
   const root = $('#print-root');
   root.innerHTML = markup;
   const previous = document.title;
@@ -113,7 +113,7 @@ export function printMarkup(markup, docTitle) {
   // Android (Capacitor): serviço de impressão nativo através da ponte.
   if (window.MiriamAndroid?.print) {
     document.addEventListener('visibilitychange', onVisible);
-    setTimeout(() => window.MiriamAndroid.print(document.title), 60);
+    setTimeout(() => (portrait && window.MiriamAndroid.printPortrait ? window.MiriamAndroid.printPortrait(document.title) : window.MiriamAndroid.print(document.title)), 60);
     setTimeout(restore, 120000);
     return;
   }
