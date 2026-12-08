@@ -9,6 +9,7 @@ export const CATEGORIES = [
 export const MODULES = [
   { id: 'horario-lojas', category: 'horarios', name: 'Horário Lojas', description: 'Escalas, turnos e horários das equipas.', icon: 'calendar', tone: 'blue' },
   { id: 'horario-colaborador', category: 'horarios', name: 'Horário ao Colaborador', description: 'Horário pessoal automático, com lojas, turnos, folgas e férias.', icon: 'users', tone: 'green' },
+  { id: 'resumo-horarios', category: 'horarios', name: 'Resumo de Horários', description: 'Todos os horários de todas as lojas num só ecrã, apenas para consulta.', icon: 'chart', tone: 'violet' },
   { id: 'faturacao-lojas', category: 'operacao', name: 'Faturação Lojas', description: 'Consulta e gestão da faturação diária por loja.', icon: 'receipt', tone: 'cyan' },
   { id: 'acumulado-mensal-lojas', category: 'operacao', name: 'Acumulado Mensal Lojas', description: 'Acompanhamento dos resultados do mês.', icon: 'chart', tone: 'violet' },
   { id: 'vendas-totais-lojas', category: 'operacao', name: 'Vendas Totais Lojas', description: 'Visão consolidada anual das vendas das lojas.', icon: 'trending', tone: 'green' },

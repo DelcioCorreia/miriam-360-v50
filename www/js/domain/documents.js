@@ -3,7 +3,7 @@ import { esc } from '../core/dom.js';
 import { MONTHS, DAYS_SHORT, cellDate, daysIn, weekday, money, pad2, formatClock, percent } from '../core/format.js';
 import { approvedLeaveOn, storesView } from '../core/store.js';
 import { legalCompany, legalWorktime, HEADQUARTERS, enabledTurns, turnLabel, orderedCities, storesInCity } from './stores.js';
-import { slotSettings, getSlot, employeeName, workplaceData, eventMonthData, eventDayData, eventShiftHours, eventShiftLabel, labelStore, personRows, revenueValues, totalize, EVENT_MAX } from './logic.js';
+import { slotSettings, getSlot, employeeName, workplaceData, eventMonthData, eventDayData, eventShiftHours, eventShiftLabel, labelStore, personRows, revenueValues, totalize, EVENT_MAX, STORE_CLOSED, STORE_CLOSED_LABEL } from './logic.js';
 
 const weekendClass = (y, m, d) => { const w = weekday(y, m, d); return w === 0 || w === 6 ? ' class="weekend"' : ''; };
 
@@ -18,6 +18,7 @@ export function slotsDocument(storeId, y, m) {
     const d = i + 1;
     const cells = turns.map(t => {
       const ref = getSlot(storeId, y, m, d, t);
+      if (ref === STORE_CLOSED) return `<td class="closed">${STORE_CLOSED_LABEL}</td>`;
       return `<td>${ref ? (approvedLeaveOn(ref, cellDate(y, m, d)) ? 'Férias aprovadas — rever' : esc(employeeName(ref))) : ''}</td>`;
     }).join('');
     return `<tr${weekendClass(y, m, d)}><td>${pad2(d)}</td><td>${DAYS_SHORT[weekday(y, m, d)]}</td>${cells}</tr>`;

@@ -7,7 +7,7 @@ import { storeDirectory, searchBox, periodPicker, monthNavigation, previewPdf, s
 import { MONTHS, WEEKDAYS, DAYS_SHORT, cellDate, daysIn, weekday, today, formatClock, fmtHours, parseHours, monthWeeks, normalize, ptDate } from '../core/format.js';
 import { hasSlots, enabledTurns, turnLabel, turnNumber, legalCompany, legalWorktime, HEADQUARTERS } from '../domain/stores.js';
 import { storeById, labelStore, employeeName, isEvent, getSlot, setSlot, slotSettings, saveSlotSettings, employeesInMonth, addEmployeeToMonth, getShift, shiftKey,
-  workplaceData, eventMonthData, saveEventMonth, eventDayData, saveEventAssignments, EVENT_MAX, eventShiftHours } from '../domain/logic.js';
+  workplaceData, eventMonthData, saveEventMonth, eventDayData, saveEventAssignments, EVENT_MAX, eventShiftHours, STORE_CLOSED, STORE_CLOSED_LABEL } from '../domain/logic.js';
 import { slotsDocument, eventDocument } from '../domain/documents.js';
 import { backLink, parsePeriod, periodLabel, segmented, cardHead, downloadCSV } from './common.js';
 import { openEmployeeSheet } from './people.js';
@@ -142,20 +142,24 @@ function renderSlots(content, store, y, m) {
       const existing = getSlot(store.id, y, m, d, t);
       const select = h('select', { class: 'select slot-select', 'aria-label': `${d} de ${MONTHS[m - 1]}, turno ${turnNumber(store.id, t)} (${config[t - 1].start} às ${config[t - 1].end})` });
       select.append(new Option('＋ Selecionar', ''));
+      const closedOpt = new Option('⛔ ' + STORE_CLOSED_LABEL, STORE_CLOSED);
+      closedOpt.className = 'closed-option';
+      select.append(closedOpt);
       for (const emp of emps) {
         const o = new Option(emp.name, emp.id);
         if (approvedLeaveOn(emp.id, date)) { o.text = emp.name + ' · Férias aprovadas' + (emp.id === existing ? ' (rever)' : ''); if (emp.id !== existing) o.disabled = true; }
         select.append(o);
       }
-      if (existing && !emps.some(e => e.id === existing)) select.append(new Option(employeeName(existing) + ' (registo antigo)', existing));
+      if (existing && existing !== STORE_CLOSED && !emps.some(e => e.id === existing)) select.append(new Option(employeeName(existing) + ' (registo antigo)', existing));
       select.value = existing;
-      select.classList.toggle('assigned', Boolean(existing));
+      const paint = v => { select.classList.toggle('closed', v === STORE_CLOSED); select.classList.toggle('assigned', Boolean(v) && v !== STORE_CLOSED); };
+      paint(existing);
       select.addEventListener('change', async () => {
         const before = getSlot(store.id, y, m, d, t), value = select.value;
         if (value === before) return;
-        if (value && !await ensureWorkAllowed(value, date)) { select.value = before; return; }
+        if (value && value !== STORE_CLOSED && !await ensureWorkAllowed(value, date)) { select.value = before; return; }
         setSlot(store.id, y, m, d, t, value);
-        select.classList.toggle('assigned', Boolean(value));
+        paint(value);
         updateStats();
         saved.textContent = '✓ Guardado';
       });
@@ -223,7 +227,7 @@ function openSlotConfig(store, y, m, again) {
 }
 
 // ─── Horários por pessoa / folha de ponto ─────────────────────────────────
-const SHIFT_TYPES = ['Trabalho', 'Folga', 'Férias', 'Baixa', 'Ausência', 'Falta', 'Troca'];
+const SHIFT_TYPES = ['Trabalho', 'Folga', 'Loja Encerrada', 'Férias', 'Baixa', 'Ausência', 'Falta', 'Troca'];
 
 // Turnos atribuídos no «Mapa de turnos» a esta pessoa neste dia (só para a escala prevista).
 function slotWork(store, emp, y, m, d) {

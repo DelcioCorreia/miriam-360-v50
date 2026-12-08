@@ -20,6 +20,7 @@
 .doc-table th { background: #1d2440; color: #fff; text-align: left; padding: 1.6mm 2mm; font-weight: 600; }
 .doc-table td { padding: 1.1mm 2mm; border-bottom: .25mm solid #e1e4ee; vertical-align: top; }
 .doc-table tr.weekend td { background: #f4f6fd; }
+.doc-table td.closed { color: #c8102e; font-weight: 700; background: #fdecee; }
 .doc-table td.money, .doc-table th.money { text-align: right; font-variant-numeric: tabular-nums; }
 .doc-table .shift { color: #3a6df0; font-size: 7.5pt; font-weight: 600; }
 .doc-foot { margin-top: auto; display: flex; justify-content: space-between; gap: 6mm; font-size: 7.5pt; color: #7a8092; padding-top: 2mm; border-top: .25mm solid #e1e4ee; }

@@ -6,7 +6,10 @@ import { hasSlots, enabledTurns, slotKey, slotPeriodKey, slotDefaults, turnLabel
 export const storeById = id => storesView().find(s => s.id === id);
 export const storeLabel = st => st ? (storesView().some(o => o.id !== st.id && o.name === st.name) ? st.name + ' — ' + st.city : st.name) : '';
 export const labelStore = id => storeLabel(storeById(id)) || 'Loja não encontrada';
-export const employeeName = id => state.employees.find(e => e.id === id)?.name || id || '';
+// Valor especial do Mapa de turnos: a loja está encerrada nesse turno (não é um colaborador).
+export const STORE_CLOSED = '__loja-encerrada__';
+export const STORE_CLOSED_LABEL = 'Loja Encerrada';
+export const employeeName = id => id === STORE_CLOSED ? STORE_CLOSED_LABEL : state.employees.find(e => e.id === id)?.name || id || '';
 export const isEvent = id => isEventStore(storeById(id));
 
 // ─── Horários por pessoa (plano / folha de ponto) ─────────────────────────

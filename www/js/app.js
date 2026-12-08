@@ -8,6 +8,7 @@ import { MODULES, FORM_SCHEMA } from './domain/catalog.js';
 import * as dashboard from './views/dashboard.js';
 import * as schedule from './views/schedule.js';
 import * as person from './views/person.js';
+import * as overview from './views/overview.js';
 import * as people from './views/people.js';
 import * as revenue from './views/revenue.js';
 import * as analytics from './views/analytics.js';
@@ -35,6 +36,7 @@ function parse(hash) {
   const route = { view: 'module', moduleId: parts[1] };
   if (parts[2] === 'loja') Object.assign(route, { storeId: parts[3], year: parts[4], month: parts[5] });
   if (parts[2] === 'pessoa') Object.assign(route, { employeeId: parts[3], year: parts[4], month: parts[5] });
+  if (parts[2] === 'periodo') Object.assign(route, { year: parts[3], month: parts[4] });
   return route;
 }
 
@@ -51,6 +53,7 @@ function renderRoute({ keepScroll = false } = {}) {
     else switch (r.moduleId) {
       case 'horario-lojas': schedule.render(r); break;
       case 'horario-colaborador': person.render(r); break;
+      case 'resumo-horarios': overview.render(r); break;
       case 'colaboradores': people.render(); break;
       case 'faturacao-lojas': revenue.render(r); break;
       case 'acumulado-mensal-lojas': case 'vendas-totais-lojas': analytics.render(r); break;
