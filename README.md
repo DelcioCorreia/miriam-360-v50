@@ -21,7 +21,11 @@ O servidor é um projeto Supabase próprio (Auth + base de dados + uma Edge Func
 ## Segurança e fiabilidade
 
 - Todos os dados ficam num esquema privado (`miriam`). O acesso faz-se apenas através de funções no servidor que validam o perfil.
-- **Perfis:** Administrador, Administrador de RH, Gestor de RH e Operador. Os módulos RH são validados no servidor.
+- **Perfis** (validados no servidor):
+  - Administrador: tudo, incluindo o Backoffice.
+  - Administrador de RH: tudo exceto o Backoffice.
+  - Gestor de RH: operação + Mapa de Férias, Recrutamento e Pedidos.
+  - Operador: operação (horários, faturação, colaboradores) + Mapa de Férias.
 - **Férias aprovadas:** o servidor recusa trabalho atribuído nesses dias, em qualquer loja, turno ou evento.
 - **Modo offline:** os dados operacionais ficam no dispositivo (IndexedDB) e são enviados quando há ligação, com controlo de revisões e resolução de conflitos.
 - Os dados de RH nunca ficam guardados no dispositivo.
@@ -30,7 +34,7 @@ O servidor é um projeto Supabase próprio (Auth + base de dados + uma Edge Func
 ## Instalação do servidor (uma vez)
 
 1. Criar um projeto Supabase.
-2. Executar `supabase/migrations/001_miriam_init.sql` no editor SQL.
+2. Executar por ordem os ficheiros de `supabase/migrations/` (001, 002, …) no editor SQL.
 3. Publicar a função `supabase/functions/miriam-admin` com **Verify JWT desligado** (a função valida o administrador sozinha).
 4. Preencher `www/js/config.js` com o URL do projeto e a chave publicável (*publishable key*).
 5. Abrir a app e criar a conta de administrador no ecrã «Primeira configuração».
