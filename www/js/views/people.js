@@ -1,5 +1,6 @@
 // Colaboradores: lista única para todas as lojas.
-import { h, sheet, field, toast, confirmSheet, iconButton, emptyState } from '../core/dom.js';
+import { h, sheet, field, options, toast, confirmSheet, iconButton, emptyState } from '../core/dom.js';
+import { EMPLOYEE_ROLES } from '../domain/catalog.js';
 import { icon } from '../ui/icons.js';
 import { state, put, remove, employeesSorted } from '../core/store.js';
 import { setHeader, pageEl, moduleInfo, button } from '../ui/shell.js';
@@ -11,11 +12,14 @@ let query = '';
 
 export function openEmployeeSheet(emp = null, onSaved) {
   const name = h('input', { class: 'input', maxlength: '90', required: true, value: emp?.name || '', autocomplete: 'off' });
-  const role = h('input', { class: 'input', maxlength: '90', value: emp?.role || '', placeholder: 'Ex.: Vendedor(a), Chefe de loja', autocomplete: 'off' });
+  const current = emp?.role || '';
+  const choices = [['', 'Sem função definida'], ...EMPLOYEE_ROLES.map(r => [r, r])];
+  if (current && !EMPLOYEE_ROLES.includes(current)) choices.push([current, current + ' (anterior)']);
+  const role = options(h('select', { class: 'select' }), choices, current);
   sheet({
     title: emp ? 'Editar colaborador' : 'Novo colaborador',
     subtitle: 'Disponível em todas as lojas, turnos e eventos.', form: true,
-    content: [field('Nome completo', name), field('Função (opcional)', role)],
+    content: [field('Nome completo', name), field('Função', role)],
     actions: [{ label: 'Cancelar', close: true }, { label: 'Guardar', kind: 'primary', submit: true, onClick: (e, s) => {
       e.preventDefault();
       const value = name.value.trim().replace(/\s+/g, ' ');

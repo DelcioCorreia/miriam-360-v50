@@ -44,6 +44,9 @@ export function resolveModule(module, override = {}) {
   };
 }
 
+// Funções dos colaboradores de loja.
+export const EMPLOYEE_ROLES = ['Vendedor/a', 'Fiel de Armazém'];
+
 export const ROLES = {
   admin: 'Administrador',
   'rh-admin': 'Administrador de RH',
