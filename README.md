@@ -25,7 +25,7 @@ O servidor é um projeto Supabase próprio (Auth + base de dados + uma Edge Func
   - Administrador: tudo, incluindo o Backoffice.
   - Administrador de RH: tudo exceto o Backoffice.
   - Gestor de RH: operação + Mapa de Férias, Recrutamento e Pedidos.
-  - Operador: operação (horários, faturação, colaboradores) + Mapa de Férias.
+  - Operador: operação (horários, faturação, colaboradores). No Mapa de Férias vê os registos e só cria pedidos novos («Planeado»); não altera, aprova nem elimina.
 - **Férias aprovadas:** o servidor recusa trabalho atribuído nesses dias, em qualquer loja, turno ou evento.
 - **Modo offline:** os dados operacionais ficam no dispositivo (IndexedDB) e são enviados quando há ligação, com controlo de revisões e resolução de conflitos.
 - Os dados de RH nunca ficam guardados no dispositivo.

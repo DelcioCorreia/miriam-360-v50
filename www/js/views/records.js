@@ -11,10 +11,14 @@ import { rhReady } from './rh.js';
 
 const filters = {};
 
+// O Operador só cria pedidos de férias («Planeado»); a decisão fica com os perfis de RH (regra validada no servidor).
+const createOnly = moduleId => moduleId === 'mapa-ferias' && state.me?.user?.role === 'operador';
+
 export function render({ moduleId }) {
   const schema = FORM_SCHEMA[moduleId], info = moduleInfo(moduleId);
   const redraw = () => render({ moduleId });
-  setHeader({ title: info.name, eyebrow: 'Processos RH', lead: schema.intro,
+  const limited = createOnly(moduleId);
+  setHeader({ title: info.name, eyebrow: 'Processos RH', lead: limited ? 'Cria pedidos de férias ou ausência. A aprovação é feita pelos Recursos Humanos.' : schema.intro,
     actions: [button('Novo registo', { kind: 'primary', icon: 'plus', onClick: () => openRecord(moduleId, null, redraw) })] });
   if (!rhReady(moduleId, redraw)) return;
   const f = filters[moduleId] ||= { query: '', status: '' };
@@ -35,9 +39,9 @@ export function render({ moduleId }) {
     if (!rows.length) { table.replaceChildren(h('div', { class: 'card' }, emptyState('search', 'Sem resultados', 'Nenhum registo corresponde aos filtros.'))); return; }
     table.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, schema.cols.map(([, label]) => h('th', { text: label })), h('th', { class: 'actions', text: '' }))),
-      h('tbody', {}, rows.map(r => h('tr', { class: 'clickable', onclick: e => { if (!e.target.closest('button')) openRecord(moduleId, r, redraw); } },
+      h('tbody', {}, rows.map(r => h('tr', limited ? {} : { class: 'clickable', onclick: e => { if (!e.target.closest('button')) openRecord(moduleId, r, redraw); } },
         schema.cols.map(([k]) => h('td', {}, k === 'status' ? h('span', { class: 'badge ' + (STATUS_TONE[r.status] || ''), text: r.status || '—' }) : display(r, k))),
-        h('td', { class: 'actions' }, iconButton('trash', 'Eliminar registo', async () => {
+        h('td', { class: 'actions' }, limited ? null : iconButton('trash', 'Eliminar registo', async () => {
           if (!await confirmSheet({ title: 'Eliminar registo', message: 'Eliminar este registo de forma definitiva da nuvem?', confirm: 'Eliminar', danger: true })) return;
           try { await rhWrite({ kind: schema.key, id: r.id, deleted: true }); toast('Registo eliminado.'); redraw(); }
           catch (error) { toast(error.message); }
@@ -67,7 +71,8 @@ function openRecord(moduleId, rec, redraw) {
       if (rec?.employeeId && !emps.some(e => e.id === rec.employeeId)) list.push([rec.employeeId, (rec.person || rec.employeeId) + ' (removido)']);
       else if (rec && !rec.employeeId && rec.person) list.push(['legacy:' + rec.person, rec.person + ' (registo antigo)']);
       control = options(h('select', { class: 'select', required: true }), list, rec ? (rec.employeeId || (rec.person ? 'legacy:' + rec.person : '')) : '');
-    } else if (type === 'select') control = options(h('select', { class: 'select' }), choices.map(c => [c, c]), rec?.[key] || choices[0]);
+    } else if (type === 'select' && key === 'status' && createOnly(moduleId)) control = options(h('select', { class: 'select', disabled: true }), [['Planeado', 'Planeado (aguarda aprovação)']], 'Planeado');
+    else if (type === 'select') control = options(h('select', { class: 'select' }), choices.map(c => [c, c]), rec?.[key] || choices[0]);
     else if (type === 'textarea') control = h('textarea', { class: 'input textarea', rows: '3', maxlength: '2000' }, rec?.[key] || '');
     else control = h('input', { class: 'input', type: type.startsWith('date') ? 'date' : 'text', maxlength: '500', required: type !== 'date-optional', value: rec?.[key] || '' });
     controls[key] = { control, type, label };

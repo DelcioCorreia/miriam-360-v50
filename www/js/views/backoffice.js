@@ -43,7 +43,7 @@ async function accounts(body) {
         h('span', { text: (ROLES[u.role] || u.role) + (u.lastSignIn ? ' · último acesso ' + new Date(u.lastSignIn).toLocaleDateString('pt-PT') : ' · sem acessos') })),
       h('span', { class: 'li-end' }, h('span', { class: 'badge ' + (u.active ? 'ok' : 'warn'), text: u.active ? 'Ativa' : 'Por ativar' }), h('span', { html: icon('chevron', 18, 2), style: { display: 'flex' } }))))),
     h('div', { class: 'card' }, h('h3', { text: 'Perfis' }), h('div', { class: 'summary-list', style: { marginTop: '12px' } },
-      [['Administrador', 'Tudo, incluindo backoffice e lojas.'], ['Administrador de RH', 'Operação + todos os módulos RH.'], ['Gestor de RH', 'Operação + férias, recrutamento e pedidos.'], ['Operador', 'Horários, faturação, colaboradores e mapa de férias.']]
+      [['Administrador', 'Tudo, incluindo backoffice e lojas.'], ['Administrador de RH', 'Operação + todos os módulos RH.'], ['Gestor de RH', 'Operação + férias, recrutamento e pedidos.'], ['Operador', 'Horários, faturação e colaboradores. No mapa de férias só cria pedidos.']]
         .map(([k, v]) => h('div', { class: 'summary-row' }, h('span', { text: k }), h('strong', { style: { fontWeight: 500, textAlign: 'right' }, text: v }))))));
 }
 
