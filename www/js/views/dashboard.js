@@ -71,7 +71,8 @@ function quickItem(href, iconName, tone, title, text) {
 function moduleCard(m) {
   const locked = isLocked(m.id);
   return h('a', { class: 'module-card tone-' + m.tone + (locked ? ' locked' : ''), href: '#/modulo/' + m.id },
-    h('div', { class: 'mc-top' }, h('span', { class: 'icon-tile', html: icon(m.icon) }), locked ? h('span', { class: 'badge', html: icon('lock', 13, 2.2) + ' Reservado' }) : null),
-    h('div', {}, h('h3', { text: m.name }), h('p', { text: m.description })),
-    h('div', { class: 'mc-foot' }, 'Abrir', h('span', { html: icon('chevron', 14, 2.2), style: { display: 'flex' } })));
+    h('span', { class: 'icon-tile', html: icon(m.icon) }),
+    h('div', { class: 'mc-text' }, h('h3', { text: m.name }), h('p', { text: m.description })),
+    locked ? h('span', { class: 'mc-lock', title: 'Acesso reservado', 'aria-label': 'Acesso reservado', html: icon('lock', 15, 2.2) })
+      : h('span', { class: 'mc-arrow', 'aria-hidden': 'true', html: icon('chevron', 16, 2.2) }));
 }

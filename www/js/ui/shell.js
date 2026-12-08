@@ -63,7 +63,7 @@ export function mountShell(root) {
     dockLink('#/', 'home', 'Início', 'home'),
     dockLink('#/modulo/horario-lojas', 'calendar', 'Horários', 'horario-lojas'),
     dockLink('#/modulo/colaboradores', 'users', 'Equipa', 'colaboradores'),
-    h('button', { type: 'button', onclick: () => setNav(true), html: icon('grid', 23) + '<span>Menu</span>' }));
+    h('button', { type: 'button', 'aria-label': 'Menu', onclick: () => setNav(true), html: icon('grid', 20) + '<span>Menu</span>' }));
   const main = h('div', { class: 'main' }, els.appbar, els.hero, els.page);
   root.replaceChildren(h('div', { class: 'shell' }, els.nav, els.scrim, main, els.dock));
   if (!$('#print-root')) document.body.append(h('div', { id: 'print-root', 'aria-hidden': 'true' }));
@@ -79,7 +79,7 @@ export function mountShell(root) {
 }
 
 function dockLink(href, iconName, label, tab) {
-  return h('a', { href, dataset: { tab }, html: icon(iconName, 23) + `<span>${label}</span>` });
+  return h('a', { href, dataset: { tab }, 'aria-label': label, html: icon(iconName, 20) + `<span>${label}</span>` });
 }
 function setNav(open) {
   document.body.classList.toggle('nav-open', open);
