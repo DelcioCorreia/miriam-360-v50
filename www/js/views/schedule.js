@@ -292,7 +292,7 @@ function renderPeople(content, store, y, m) {
       button('Adicionar ao horário', { kind: 'primary', icon: 'plus', disabled: pick.options.length <= 1, onClick: () => { if (!pick.value) return toast('Seleciona primeiro um colaborador.'); addEmployeeToMonth(store.id, y, m, pick.value); again(); } }),
       button('Novo colaborador', { icon: 'users', onClick: () => openEmployeeSheet(null, id => { addEmployeeToMonth(store.id, y, m, id); again(); }) })));
   const records = employees.flatMap(e => Array.from({ length: days }, (_, i) => approvedLeaveOn(e.id, cellDate(y, m, i + 1)) ? null : dayEntry(store, e, y, m, i + 1)).filter(r => r?.entry));
-  content.append(picker, summaryChips([['Colaboradores', employees.length], ['Dias preenchidos', records.length], [mode === 'plan' ? 'Horas previstas' : 'Horas registadas', fmtHours(records.reduce((a, r) => a + r.hours, 0)), true]]));
+  content.append(picker, summaryChips([['Colaboradores', employees.length], ['Dias preenchidos', records.length], [mode === 'plan' ? 'Dias previstos' : 'Dias registados', records.filter(r => r.entry.type === 'Trabalho').length, true], [mode === 'plan' ? 'Horas previstas' : 'Horas registadas', fmtHours(records.reduce((a, r) => a + r.hours, 0)), true]]));
   content.append(h('p', { class: 'muted', style: { margin: '0 4px', fontSize: '13.5px' }, text: mode === 'plan' ? (hasSlots(store.id) ? 'Escala prevista · os dias vêm do Mapa de turnos; toca numa célula para ajustar só esse dia.' : 'Escala prevista · toca numa célula para editar o turno.') :'Folha de ponto · regista as horas efetivamente realizadas. Os horários previstos e as horas efetivas são independentes.' }));
   if (!employees.length) {
     content.append(h('div', { class: 'card' }, h('div', { class: 'empty' }, h('span', { class: 'icon-tile lg tone-blue', html: icon('users') }),
@@ -301,10 +301,10 @@ function renderPeople(content, store, y, m) {
   }
   const head = h('tr', {}, h('th', { class: 'person', text: 'Colaborador' }),
     Array.from({ length: days }, (_, i) => { const w = weekday(y, m, i + 1); return h('th', { class: w === 0 || w === 6 ? 'weekend' : null }, String(i + 1), h('small', { text: DAYS_SHORT[w] })); }),
-    h('th', { text: 'Horas' }));
+    h('th', { text: 'Dias' }), h('th', { text: 'Horas' }));
   const body = h('tbody');
   for (const emp of employees) {
-    let total = 0;
+    let total = 0, workDays = 0;
     const tr = h('tr', {}, h('th', { class: 'person', scope: 'row' }, h('strong', { text: emp.name }), h('span', { text: emp.role || 'Colaborador' })));
     for (let d = 1; d <= days; d++) {
       const date = cellDate(y, m, d), { entry, hours, fromSlots } = dayEntry(store, emp, y, m, d);
@@ -316,7 +316,7 @@ function renderPeople(content, store, y, m) {
         if (!entry) btn.disabled = true;
       } else if (entry) {
         btn.classList.add(entry.type === 'Trabalho' ? 'working' : normalize(entry.type).replace(/[^a-z]/g, ''));
-        if (entry.type === 'Trabalho') { headline = (entry.start || '—') + '–' + (entry.end || '—'); details = fromSlots ? fromSlots.label : fmtHours(hours); total += hours; }
+        if (entry.type === 'Trabalho') { headline = (entry.start || '—') + '–' + (entry.end || '—'); details = fromSlots ? fromSlots.label : fmtHours(hours); total += hours; workDays++; }
         else headline = entry.type;
       }
       btn.append(h('span', { text: headline }));
@@ -327,7 +327,7 @@ function renderPeople(content, store, y, m) {
       btn.addEventListener('click', () => openShift(store, emp, date, again, fromSlots));
       tr.append(h('td', {}, btn));
     }
-    tr.append(h('td', { class: 'total', text: fmtHours(total) }));
+    tr.append(h('td', { class: 'total', text: String(workDays) }), h('td', { class: 'total', text: fmtHours(total) }));
     body.append(tr);
   }
   content.append(h('div', { class: 'grid-scroll' }, h('table', { class: 'sched-table' }, h('thead', {}, head), body)));
