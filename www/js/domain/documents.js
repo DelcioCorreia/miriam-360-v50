@@ -91,7 +91,8 @@ export function personDocument(emp, y, m) {
   const rows = personRows(emp, y, m);
   const work = rows.filter(r => r.entries.length).length;
   const holidays = rows.filter(r => !r.entries.length && (r.approvedVacation || r.status === 'Férias')).length;
-  const rest = rows.length - work - holidays;
+  const sick = rows.filter(r => !r.entries.length && !r.approvedVacation && r.status === 'Baixa Médica').length;
+  const rest = rows.length - work - holidays - sick;
   const hours = rows.reduce((a, r) => a + r.entries.reduce((b, e) => b + hoursOf(e.start, e.end), 0), 0);
   const places = new Map();
   for (const r of rows) for (const e of r.entries) places.set(e.store, (places.get(e.store) || 0) + 1);
@@ -103,11 +104,12 @@ export function personDocument(emp, y, m) {
     const status = r.entries.length ? `<span class="doc-pill">Trabalho${r.entries.length > 1 ? ' ×' + r.entries.length : ''}</span>`
       : r.approvedVacation ? '<span class="doc-pill ok">Férias aprovadas</span>'
         : r.status === 'Férias' ? '<span class="doc-pill ok">Férias</span>'
+          : r.status === 'Baixa Médica' ? '<span class="doc-pill closed">Baixa Médica</span>'
           : r.status === 'Outra ausência' ? '<span class="doc-pill warn">Outra ausência</span>' : '<span class="doc-pill rest">Folga</span>';
     const cls = [r.weekend ? 'weekend' : '', r.entries.length ? '' : 'off', weekday(y, m, r.day) === 1 && r.day > 1 ? 'week-start' : ''].filter(Boolean).join(' ');
     return `<tr${cls ? ` class="${cls}"` : ''}><td class="doc-day">${pad2(r.day)}</td><td class="doc-wday">${esc(r.weekday)}</td><td>${where}</td><td>${when}</td><td class="doc-muted">${turn}</td><td>${status}</td></tr>`;
   }).join('');
-  const kpis = [['Dias de trabalho', work, 'blue'], ['Horas previstas', fmtHours(hours), 'blue'], ['Folgas', rest, 'grey'], ['Férias', holidays, 'green']]
+  const kpis = [['Dias de trabalho', work, 'blue'], ['Horas previstas', fmtHours(hours), 'blue'], ['Folgas', rest, 'grey'], ['Férias', holidays, 'green'], ...(sick ? [['Baixa Médica', sick, 'red']] : [])]
     .map(([l, n, tone]) => `<div class="doc-kpi ${tone}"><span>${l}</span><strong>${n}</strong></div>`).join('');
   return `<article class="sheet-a4 compact">
     ${docBand({ kicker: 'Miriam 360 · Horário individual', title: 'Horário mensal do colaborador', sub: `De 01/${pad2(m)}/${y} a ${pad2(rows.length)}/${pad2(m)}/${y}`, month: m, year: y })}

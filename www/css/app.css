@@ -595,6 +595,7 @@ details.card[open] > summary { margin-bottom: 16px; }
 .work-item + .work-item { border-top: 1px dashed var(--line); margin-top: 4px; padding-top: 6px; }
 .status-select { min-height: 38px; width: auto; min-width: 150px; border-radius: 12px; font-size: 14px; }
 .status-select.is-holiday { background: var(--success-soft); color: var(--success); font-weight: 600; }
+.status-select.is-sick { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
 
 /* Faturação diária. */
 .amount { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
