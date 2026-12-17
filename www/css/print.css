@@ -104,6 +104,8 @@
 .doc-chip b { color: #141a2e; }
 .doc-chip.closed { background: #fde3e6; color: #c8102e; }
 .doc-chip.closed b { color: #c8102e; }
+.doc-chip.special { background: #fff4dc; color: #8a5a00; }
+.doc-fixed { font-size: 6.8pt; font-weight: 700; color: #8a5a00; white-space: nowrap; }
 .doc-person-card { display: flex; align-items: center; gap: 3.5mm; background: #f3f5fb; border-radius: 3mm; padding: 2mm 3mm; }
 .doc-avatar { width: 11mm; height: 11mm; border-radius: 50%; background: #3a6df0; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 10pt; flex: none; }
 .doc-person-text { display: grid; flex: 1; min-width: 0; }

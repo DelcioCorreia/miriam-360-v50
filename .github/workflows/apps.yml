@@ -48,8 +48,12 @@ jobs:
           java-version: 21
       - run: npm install --no-audit --no-fund
       - run: npx cap add android
-      - name: Ponte de impressão PDF (MainActivity)
-        run: cp android-overrides/MainActivity.java android/app/src/main/java/com/miriam360/app/MainActivity.java
+      - name: Ponte de impressão e partilha PDF (MainActivity)
+        run: |
+          cp android-overrides/MainActivity.java android/app/src/main/java/com/miriam360/app/MainActivity.java
+          mkdir -p android/app/src/main/res/xml
+          cp android-overrides/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+          grep -q 'fileprovider' android/app/src/main/AndroidManifest.xml || { echo "FileProvider em falta no AndroidManifest"; exit 1; }
       - name: Ícones da aplicação
         run: |
           command -v convert >/dev/null || (sudo apt-get update && sudo apt-get install -y imagemagick)

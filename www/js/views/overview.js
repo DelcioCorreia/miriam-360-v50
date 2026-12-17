@@ -6,7 +6,7 @@ import { setHeader, pageEl, moduleInfo } from '../ui/shell.js';
 import { searchBox, monthNavigation, summaryChips, locIcon } from '../ui/widgets.js';
 import { DAYS_SHORT, WEEKDAYS, cellDate, daysIn, weekday, today, normalize, ptDate } from '../core/format.js';
 import { hasSlots, enabledTurns, turnLabel, orderedCities, storesInCity, isEventStore } from '../domain/stores.js';
-import { getSlot, slotSettings, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, eventShiftLabel, storeLabel, STORE_CLOSED, STORE_CLOSED_LABEL } from '../domain/logic.js';
+import { getSlot, slotSettings, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, eventShiftLabel, storeLabel, STORE_CLOSED, STORE_CLOSED_LABEL, slotHoursOn } from '../domain/logic.js';
 import { parsePeriod, periodLabel, defaultPeriod, segmented } from './common.js';
 
 const MOD = 'resumo-horarios';
@@ -37,16 +37,17 @@ function storeMonth(store, y, m) {
   } else if (hasSlots(store.id)) {
     const settings = slotSettings(store.id, y, m);
     for (const t of enabledTurns(store.id)) {
-      const s = settings[t - 1];
+      const base = settings[t - 1];
       const cells = Array.from({ length: days }, (_, i) => {
         const d = i + 1, ref = getSlot(store.id, y, m, d, t), date = cellDate(y, m, d);
+        const s = slotHoursOn(store.id, y, m, d, t, settings);
         if (ref === STORE_CLOSED) { closed++; return { who: STORE_CLOSED_LABEL, what: turnLabel(store.id, t) + ' · ' + hours(s.start, s.end), text: 'Encerrada', title: `${ptDate(date)} · ${turnLabel(store.id, t)} · ${STORE_CLOSED_LABEL}`, cls: 'lojaencerrada' }; }
         if (!ref) { open++; return null; }
         assigned++;
         const leave = approvedLeaveOn(ref, date);
         return { who: employeeName(ref), what: turnLabel(store.id, t) + ' · ' + hours(s.start, s.end) + (leave ? ' · Férias aprovadas — rever' : ''), text: shortName(employeeName(ref)), title: `${ptDate(date)} · ${turnLabel(store.id, t)} ${hours(s.start, s.end)} · ${employeeName(ref)}${leave ? ' · Férias aprovadas — rever' : ''}`, cls: leave ? 'vacation' : 'working' };
       });
-      rows.push({ label: turnLabel(store.id, t), sub: hours(s.start, s.end), cells });
+      rows.push({ label: turnLabel(store.id, t), sub: hours(base.start, base.end), cells });
     }
   } else {
     for (const emp of employeesInMonth(store.id, y, m)) {

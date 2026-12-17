@@ -48,6 +48,26 @@ export function slotSettings(storeId, y, m) {
   const configured = getData('slotConfigurations', slotPeriodKey(storeId, y, m));
   return slotDefaults(storeId).map((base, i) => ({ start: configured?.[i]?.start || base.start, end: configured?.[i]?.end || base.end }));
 }
+// ─── Horários especiais fixos (repetem-se todos os anos) ────────────────────
+// Nesses dias todas as lojas da localidade abrem neste horário; quem estiver
+// escalado (em qualquer turno) trabalha este horário.
+const FIXED_DAYS = {
+  obidos: { '12-24': ['10:00', '17:00'], '12-25': ['15:00', '19:00'], '12-31': ['10:00', '17:00'], '01-01': ['15:00', '19:00'] },
+  nazare: { '12-25': ['15:00', '19:00'], '01-01': ['15:00', '19:00'] }
+};
+const FIXED_DAYS_BY_STORE = { 'obidos-loja-8': { '12-24': ['09:00', '17:00'], '12-31': ['09:00', '17:00'] } };
+const FIXED_DAY_NAMES = { '12-24': 'Véspera de Natal', '12-25': 'Natal', '12-31': 'Véspera de Ano Novo', '01-01': 'Ano Novo' };
+export function fixedDayHours(storeId, m, d) {
+  const md = String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  const store = storeById(storeId);
+  const hours = FIXED_DAYS_BY_STORE[storeId]?.[md] || (store && !isEventStore(store) ? FIXED_DAYS[normalize(store.city)]?.[md] : null);
+  return hours ? { start: hours[0], end: hours[1], name: FIXED_DAY_NAMES[md] } : null;
+}
+// Horas de um turno num dia: horário especial fixo, se houver; senão o do mapa do mês.
+export function slotHoursOn(storeId, y, m, d, t, settings = slotSettings(storeId, y, m)) {
+  const fixed = fixedDayHours(storeId, m, d);
+  return fixed ? { start: fixed.start, end: fixed.end, fixed: fixed.name } : settings[t - 1];
+}
 export function saveSlotSettings(storeId, y, m, values) {
   setData('slotConfigurations', slotPeriodKey(storeId, y, m), values);
 }
@@ -146,9 +166,11 @@ export function personScheduleEntries(emp, y, m) {
     for (let d = 1; d <= days; d++) for (const t of enabledTurns(store.id)) {
       const assigned = getSlot(store.id, y, m, d, t);
       if (!assigned || !validRef(assigned, emp)) continue;
-      const slot = settings[t - 1];
+      const slot = slotHoursOn(store.id, y, m, d, t, settings);
       if (!slot) continue;
-      result.get(d).push({ storeId: store.id, store: storeLabel(store), start: slot.start, end: slot.end, turn: turnLabel(store.id, t), source: 'slots' });
+      // Horário especial: vários turnos no mesmo dia e loja contam como um só horário.
+      if (slot.fixed && result.get(d).some(e => e.storeId === store.id && e.source === 'slots')) continue;
+      result.get(d).push({ storeId: store.id, store: storeLabel(store), start: slot.start, end: slot.end, turn: slot.fixed ? 'Horário especial · ' + slot.fixed : turnLabel(store.id, t), source: 'slots' });
     }
   }
   for (const store of stores) {

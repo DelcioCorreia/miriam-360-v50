@@ -3,7 +3,7 @@ import { esc } from '../core/dom.js';
 import { MONTHS, DAYS_SHORT, cellDate, daysIn, weekday, money, pad2, formatClock, percent, fmtHours, parseHours, initials } from '../core/format.js';
 import { approvedLeaveOn, storesView } from '../core/store.js';
 import { legalCompany, legalWorktime, HEADQUARTERS, enabledTurns, turnLabel, orderedCities, storesInCity } from './stores.js';
-import { slotSettings, getSlot, employeeName, workplaceData, eventMonthData, eventDayData, eventShiftHours, eventShiftLabel, labelStore, personRows, revenueValues, totalize, EVENT_MAX, STORE_CLOSED, STORE_CLOSED_LABEL } from './logic.js';
+import { slotSettings, getSlot, employeeName, workplaceData, eventMonthData, eventDayData, eventShiftHours, eventShiftLabel, labelStore, personRows, revenueValues, totalize, EVENT_MAX, STORE_CLOSED, STORE_CLOSED_LABEL, fixedDayHours, slotHoursOn } from './logic.js';
 
 const weekendClass = (y, m, d) => { const w = weekday(y, m, d); return w === 0 || w === 6 ? ' class="weekend"' : ''; };
 // Linha de dia: fim de semana sombreado e separação visual no início de cada semana (segunda-feira).
@@ -28,18 +28,21 @@ export function slotsDocument(storeId, y, m) {
   }));
   const people = new Map();
   let closedTurns = 0;
+  const specials = [];
   const rows = Array.from({ length: days }, (_, i) => {
-    const d = i + 1;
+    const d = i + 1, fixed = fixedDayHours(storeId, m, d), counted = new Set();
+    if (fixed) specials.push(`${pad2(d)}/${pad2(m)} ${esc(fixed.name)}: ${formatClock(fixed.start)} – ${formatClock(fixed.end)}`);
     const cells = turns.map(t => {
       const ref = getSlot(storeId, y, m, d, t);
       if (!ref) return '<td><span class="doc-empty">—</span></td>';
       if (ref === STORE_CLOSED) { closedTurns++; return `<td><span class="doc-pill closed">${STORE_CLOSED_LABEL}</span></td>`; }
       if (approvedLeaveOn(ref, cellDate(y, m, d))) return '<td><span class="doc-pill warn">Férias aprovadas — rever</span></td>';
-      const name = employeeName(ref), s = config[t - 1];
+      const name = employeeName(ref), s = slotHoursOn(storeId, y, m, d, t, config);
       const p = people.get(name) || { turns: 0, hours: 0 };
-      p.turns++; p.hours += hoursOf(s.start, s.end);
+      // No horário especial, a mesma pessoa em dois turnos conta uma só vez.
+      if (!fixed || !counted.has(name)) { p.turns++; p.hours += hoursOf(s.start, s.end); counted.add(name); }
       people.set(name, p);
-      return `<td><span class="doc-pill">${esc(name)}</span></td>`;
+      return `<td><span class="doc-pill">${esc(name)}</span>${fixed ? ` <span class="doc-fixed">${formatClock(fixed.start)} – ${formatClock(fixed.end)}</span>` : ''}</td>`;
     }).join('');
     return `<tr${dayRowClass(y, m, d)}><td class="doc-day">${pad2(d)}</td><td class="doc-wday">${DAYS_SHORT[weekday(y, m, d)]}</td>${cells}</tr>`;
   }).join('');
@@ -57,6 +60,7 @@ export function slotsDocument(storeId, y, m) {
     </div>
     <table class="doc-table doc-grid"><thead><tr><th class="doc-day">Dia</th><th class="doc-wday">Sem.</th>${heads || '<th>Sem turnos atribuídos</th>'}</tr></thead><tbody>${rows}</tbody></table>
     ${team || closedTurns ? `<div class="doc-team"><span class="lbl">Resumo do mês</span>${team}${closedTurns ? `<span class="doc-chip closed"><b>${STORE_CLOSED_LABEL}</b>${closedTurns} ${closedTurns === 1 ? 'turno' : 'turnos'}</span>` : ''}</div>` : ''}
+    ${specials.length ? `<div class="doc-team"><span class="lbl">Horários especiais</span>${specials.map(s => `<span class="doc-chip special">${s}</span>`).join('')}</div>` : ''}
     <div class="doc-foot"><span>Afixado em ____ / ____ / ________ &nbsp;·&nbsp; A gerência: ______________________________</span><span>Mapa mensal de turnos · ${esc(wp.name)} · Gerado a ${generatedOn()} · Miriam 360</span></div>
   </article>`;
 }

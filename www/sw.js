@@ -1,6 +1,6 @@
 // Service worker: guarda a aplicação (não os dados) para funcionar offline.
 // Pedidos ao Supabase nunca passam pela cache.
-const VERSION = 'miriam360-v50.0.11';
+const VERSION = 'miriam360-v50.0.12';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/print.css',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
@@ -10,7 +10,8 @@ const SHELL = [
   './js/ui/icons.js', './js/ui/shell.js', './js/ui/widgets.js',
   './js/views/analytics.js', './js/views/backoffice.js', './js/views/common.js', './js/views/dashboard.js', './js/views/login.js',
   './js/views/overview.js', './js/views/payroll.js', './js/views/people.js', './js/views/person.js', './js/views/records.js', './js/views/revenue.js',
-  './js/views/rh.js', './js/views/schedule.js'
+  './js/views/rh.js', './js/views/schedule.js',
+  './vendor/html2canvas.min.js', './vendor/jspdf.umd.min.js'
 ];
 
 self.addEventListener('install', event => {

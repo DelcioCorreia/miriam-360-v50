@@ -85,11 +85,89 @@ export function monthNavigation(year, month, hrefFor) {
 export function previewPdf(title, markup, docTitle, { portrait = false } = {}) {
   const stage = h('div', { class: 'pdf-stage' });
   stage.innerHTML = markup;
+  // O PDF para o WhatsApp prepara-se logo ao abrir, para a partilha arrancar mal se toca no botão.
+  let pdf = null;
+  const prepare = () => (pdf ||= markupToPdf(markup, { portrait }));
+  setTimeout(() => prepare().catch(() => { pdf = null; }), 350);
   sheet({
     title, subtitle: `Documento A4 ${portrait ? 'vertical' : 'horizontal'}. Escolhe «Guardar como PDF» ou a impressora.`, wide: true,
     content: [stage],
-    actions: [{ label: 'Fechar', close: true }, { label: 'Guardar PDF / Imprimir', kind: 'primary', icon: 'print', onClick: (_, s) => { s.close(); printMarkup(markup, docTitle || title, { portrait }); } }]
+    actions: [{ label: 'Fechar', close: true },
+      { label: 'WhatsApp', kind: 'whatsapp', icon: 'whatsapp', onClick: async (_, s) => {
+        s.busy(true);
+        try { await shareWhatsApp(prepare(), docTitle || title); }
+        catch (error) {
+          if (error?.name === 'NotAllowedError') toast('PDF pronto. Toca outra vez em WhatsApp para escolher o contacto.');
+          else if (error?.name !== 'AbortError') { pdf = null; toast('Não foi possível partilhar: ' + (error?.message || error)); }
+        }
+        finally { s.busy(false); }
+      } },
+      { label: 'Guardar PDF / Imprimir', kind: 'primary', icon: 'print', onClick: (_, s) => { s.close(); printMarkup(markup, docTitle || title, { portrait }); } }]
   });
+}
+
+// ─── PDF em ficheiro (para partilhar por WhatsApp) ──────────────────────────
+const vendorLoads = {};
+function loadVendor(src) {
+  return vendorLoads[src] ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve;
+    s.onerror = () => { delete vendorLoads[src]; reject(new Error('sem ligação para preparar o PDF')); };
+    document.head.append(s);
+  });
+}
+const safeFileName = name => String(name || 'Documento').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/ /g, '-').replace(/-{2,}/g, '-') + '.pdf';
+
+// Desenha cada folha A4 do documento numa página do PDF.
+export async function markupToPdf(markup, { portrait = false } = {}) {
+  await Promise.all([loadVendor('./vendor/html2canvas.min.js'), loadVendor('./vendor/jspdf.umd.min.js')]);
+  const host = h('div', { class: 'pdf-render', 'aria-hidden': 'true' });
+  host.innerHTML = markup;
+  document.body.append(host);
+  try {
+    await document.fonts?.ready;
+    const sheets = [...host.querySelectorAll('.sheet-a4')];
+    const pdf = new window.jspdf.jsPDF({ orientation: portrait ? 'portrait' : 'landscape', unit: 'mm', format: 'a4', compress: true });
+    const pw = portrait ? 210 : 297, ph = portrait ? 297 : 210;
+    for (let i = 0; i < sheets.length; i++) {
+      const canvas = await window.html2canvas(sheets[i], { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true });
+      if (i) pdf.addPage('a4', portrait ? 'portrait' : 'landscape');
+      // Mantém a proporção: ajusta à largura e, se for mais alto, à altura.
+      let w = pw, hh = canvas.height * pw / canvas.width;
+      if (hh > ph) { hh = ph; w = canvas.width * ph / canvas.height; }
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', (pw - w) / 2, 0, w, hh);
+    }
+    return pdf.output('blob');
+  } finally { host.remove(); }
+}
+
+const blobToBase64 = blob => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(',')[1]);
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(blob);
+});
+
+export async function shareWhatsApp(pdfPromise, docTitle) {
+  const blob = await pdfPromise;
+  const fileName = safeFileName('Miriam 360 - ' + docTitle);
+  // App Android: abre o WhatsApp com o PDF anexado; escolhe-se o contacto lá.
+  if (window.MiriamAndroid?.shareWhatsApp) {
+    window.MiriamAndroid.shareWhatsApp(await blobToBase64(blob), fileName, docTitle);
+    return;
+  }
+  const file = new File([blob], fileName, { type: 'application/pdf' });
+  if (navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file], title: docTitle });
+    return;
+  }
+  // Sem partilha de ficheiros (ex.: alguns computadores): guarda o PDF e abre o WhatsApp.
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: fileName });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  toast('PDF guardado nas Transferências. No WhatsApp, escolhe o contacto e anexa o ficheiro.');
+  window.open('https://web.whatsapp.com/', '_blank', 'noopener');
 }
 
 export function printMarkup(markup, docTitle, { portrait = false } = {}) {

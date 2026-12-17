@@ -7,7 +7,7 @@ import { storeDirectory, searchBox, periodPicker, monthNavigation, previewPdf, s
 import { MONTHS, WEEKDAYS, DAYS_SHORT, cellDate, daysIn, weekday, today, formatClock, fmtHours, parseHours, monthWeeks, normalize, ptDate } from '../core/format.js';
 import { hasSlots, enabledTurns, turnLabel, turnNumber, legalCompany, legalWorktime, HEADQUARTERS } from '../domain/stores.js';
 import { storeById, labelStore, employeeName, isEvent, getSlot, setSlot, slotSettings, saveSlotSettings, employeesInMonth, addEmployeeToMonth, getShift, shiftKey,
-  workplaceData, eventMonthData, saveEventMonth, eventDayData, saveEventAssignments, EVENT_MAX, eventShiftHours, STORE_CLOSED, STORE_CLOSED_LABEL, otherStoresOnDay, removeFromStoreOnDay } from '../domain/logic.js';
+  workplaceData, eventMonthData, saveEventMonth, eventDayData, saveEventAssignments, EVENT_MAX, eventShiftHours, STORE_CLOSED, STORE_CLOSED_LABEL, otherStoresOnDay, removeFromStoreOnDay, fixedDayHours } from '../domain/logic.js';
 import { slotsDocument, eventDocument } from '../domain/documents.js';
 import { backLink, parsePeriod, periodLabel, segmented, cardHead, downloadCSV } from './common.js';
 import { openEmployeeSheet } from './people.js';
@@ -168,9 +168,10 @@ function renderSlots(content, store, y, m) {
   const body = h('tbody');
   const todayIso = today();
   for (let d = range[0]; d <= range[1]; d++) {
-    const w = weekday(y, m, d), date = cellDate(y, m, d);
-    const tr = h('tr', { class: [w === 0 || w === 6 ? 'weekend' : '', date === todayIso ? 'today' : ''].join(' ').trim() || null },
-      h('td', { class: 'day', text: String(d).padStart(2, '0') }), h('td', { class: 'wday', text: WEEKDAYS[w] }));
+    const w = weekday(y, m, d), date = cellDate(y, m, d), fixed = fixedDayHours(store.id, m, d);
+    const tr = h('tr', { class: [w === 0 || w === 6 ? 'weekend' : '', date === todayIso ? 'today' : '', fixed ? 'fixed-day' : ''].join(' ').trim() || null },
+      h('td', { class: 'day', text: String(d).padStart(2, '0') }),
+      h('td', { class: 'wday' }, WEEKDAYS[w], fixed ? h('span', { class: 'fixed-badge', title: `${fixed.name}: horário especial para todos os turnos`, text: `${fixed.name} · ${formatClock(fixed.start)} – ${formatClock(fixed.end)}` }) : null));
     for (const t of turns) {
       const existing = getSlot(store.id, y, m, d, t);
       const select = h('select', { class: 'select slot-select', 'aria-label': `${d} de ${MONTHS[m - 1]}, turno ${turnNumber(store.id, t)} (${config[t - 1].start} às ${config[t - 1].end})` });
@@ -270,6 +271,8 @@ function slotWork(store, emp, y, m, d) {
   const turns = enabledTurns(store.id).filter(t => { const ref = getSlot(store.id, y, m, d, t); return ref && (ref === emp.id || normalize(ref) === normalize(emp.name)); })
     .map(t => ({ label: turnLabel(store.id, t), start: settings[t - 1]?.start || '', end: settings[t - 1]?.end || '' })).filter(t => t.start && t.end);
   if (!turns.length) return null;
+  const fixed = fixedDayHours(store.id, m, d);
+  if (fixed) return { type: 'Trabalho', start: fixed.start, end: fixed.end, break: 0, hours: parseHours({ type: 'Trabalho', start: fixed.start, end: fixed.end, break: 0 }), label: 'Horário especial · ' + fixed.name };
   const hours = turns.reduce((a, t) => a + parseHours({ type: 'Trabalho', start: t.start, end: t.end, break: 0 }), 0);
   return { type: 'Trabalho', start: turns[0].start, end: turns[turns.length - 1].end, break: 0, hours, label: turns.map(t => t.label).join(' + ') };
 }
@@ -336,9 +339,12 @@ function renderPeople(content, store, y, m) {
 function openShift(store, emp, date, again, fromSlots = null) {
   const key = shiftKey(store.id, emp.id, date, mode), entry = state.data.shifts[key];
   const type = options(h('select', { class: 'select' }), SHIFT_TYPES.map(t => [t, t]), entry?.type || 'Trabalho');
-  const start = h('input', { class: 'input', type: 'time', value: entry?.start || fromSlots?.start || '09:00' });
-  const end = h('input', { class: 'input', type: 'time', value: entry?.end || fromSlots?.end || '18:00' });
-  const brk = h('input', { class: 'input', type: 'number', min: '0', max: '480', step: '5', value: String(entry?.break ?? (fromSlots ? 0 : 60)) });
+  // Dias com horário especial fixo (Natal, Ano Novo…): propõe esse horário.
+  const fixed = fixedDayHours(store.id, Number(date.slice(5, 7)), Number(date.slice(8, 10)));
+  const preset = fromSlots || (fixed ? { start: fixed.start, end: fixed.end } : null);
+  const start = h('input', { class: 'input', type: 'time', value: entry?.start || preset?.start || '09:00' });
+  const end = h('input', { class: 'input', type: 'time', value: entry?.end || preset?.end || '18:00' });
+  const brk = h('input', { class: 'input', type: 'number', min: '0', max: '480', step: '5', value: String(entry?.break ?? (preset ? 0 : 60)) });
   const note = h('textarea', { class: 'input textarea', maxlength: '300', rows: '2' }, entry?.note || '');
   const times = h('div', { class: 'form-grid' }, field('Entrada', start), field('Saída', end), field('Pausa (minutos)', brk, 'wide'));
   const toggle = () => { times.hidden = type.value !== 'Trabalho'; };
