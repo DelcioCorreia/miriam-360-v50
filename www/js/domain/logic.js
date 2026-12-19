@@ -182,7 +182,7 @@ export function personScheduleEntries(emp, y, m) {
       const shift = data.employeeShifts[assigned] || '';
       const hours = eventShiftHours(store.id, y, m, shift);
       const loc = data.location.trim(), name = data.eventName.trim();
-      result.get(d).push({ storeId: store.id, store: storeLabel(store) + (name ? ' · ' + name : '') + (loc ? ' — ' + loc : ''), start: hours.start, end: hours.end, turn: eventShiftLabel(shift), shift, source: 'event' });
+      result.get(d).push({ storeId: store.id, store: [name, loc].filter(Boolean).join(' — ') || storeLabel(store), start: hours.start, end: hours.end, turn: eventShiftLabel(shift), shift, source: 'event' });
     }
   }
   for (const [key, entry] of Object.entries(state.data.shifts)) {
