@@ -116,6 +116,7 @@
 .doc-kpi.grey { border-top-color: #9aa0b2; }
 .doc-kpi.green { border-top-color: #17a46a; }
 .doc-kpi.red { border-top-color: #e5484d; }
+.doc-kpi.amber { border-top-color: #f5a623; }
 .doc-kpi span { font-size: 6.6pt; color: #6b7083; text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
 .doc-kpi strong { font-size: 12pt; }
 .doc-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; margin-top: 1mm; }

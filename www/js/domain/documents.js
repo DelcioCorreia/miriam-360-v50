@@ -95,8 +95,9 @@ export function personDocument(emp, y, m) {
   const rows = personRows(emp, y, m);
   const work = rows.filter(r => r.entries.length).length;
   const holidays = rows.filter(r => !r.entries.length && (r.approvedVacation || r.status === 'Férias')).length;
-  const sick = rows.filter(r => !r.entries.length && !r.approvedVacation && r.status === 'Baixa Médica').length;
-  const rest = rows.length - work - holidays - sick;
+  const off = s => rows.filter(r => !r.entries.length && !r.approvedVacation && r.status === s).length;
+  const sick = off('Baixa Médica'), justified = off('Falta Justificada'), unjustified = off('Falta Injustificada');
+  const rest = rows.length - work - holidays - sick - justified - unjustified;
   const places = new Map();
   for (const r of rows) for (const e of r.entries) places.set(e.store, (places.get(e.store) || 0) + 1);
   const mainPlace = [...places].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
@@ -108,11 +109,13 @@ export function personDocument(emp, y, m) {
       : r.approvedVacation ? '<span class="doc-pill ok">Férias aprovadas</span>'
         : r.status === 'Férias' ? '<span class="doc-pill ok">Férias</span>'
           : r.status === 'Baixa Médica' ? '<span class="doc-pill closed">Baixa Médica</span>'
+          : r.status === 'Falta Justificada' ? '<span class="doc-pill warn">Falta Justificada</span>'
+          : r.status === 'Falta Injustificada' ? '<span class="doc-pill closed">Falta Injustificada</span>'
           : r.status === 'Outra ausência' ? '<span class="doc-pill warn">Outra ausência</span>' : '<span class="doc-pill rest">Folga</span>';
     const cls = [r.weekend ? 'weekend' : '', r.entries.length ? '' : 'off', weekday(y, m, r.day) === 1 && r.day > 1 ? 'week-start' : ''].filter(Boolean).join(' ');
     return `<tr${cls ? ` class="${cls}"` : ''}><td class="doc-day">${pad2(r.day)}</td><td class="doc-wday">${esc(r.weekday)}</td><td>${where}</td><td>${when}</td><td class="doc-muted">${turn}</td><td>${status}</td></tr>`;
   }).join('');
-  const kpis = [['Dias de trabalho', work, 'blue'], ['Folgas', rest, 'grey'], ['Férias', holidays, 'green'], ...(sick ? [['Baixa Médica', sick, 'red']] : [])]
+  const kpis = [['Dias de trabalho', work, 'blue'], ['Folgas', rest, 'grey'], ['Férias', holidays, 'green'], ...[['Baixa Médica', sick, 'red'], ['Faltas justificadas', justified, 'amber'], ['Faltas injustificadas', unjustified, 'red']].filter(k => k[1])]
     .map(([l, n, tone]) => `<div class="doc-kpi ${tone}"><span>${l}</span><strong>${n}</strong></div>`).join('');
   return `<article class="sheet-a4 compact">
     ${docBand({ kicker: 'Miriam 360 · Horário individual', title: 'Horário mensal do colaborador', sub: `De 01/${pad2(m)}/${y} a ${pad2(rows.length)}/${pad2(m)}/${y}`, month: m, year: y })}

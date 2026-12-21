@@ -52,7 +52,8 @@ function renderMonth(info, emp, y, m) {
       button('CSV', { icon: 'download', onClick: () => exportCSV(emp, rows, y, m) })] });
   const work = rows.filter(r => r.entries.length).length;
   const holidays = rows.filter(r => !r.entries.length && r.status === 'Férias').length;
-  const sick = rows.filter(r => !r.entries.length && !r.approvedVacation && r.status === 'Baixa Médica').length;
+  const off = s => rows.filter(r => !r.entries.length && !r.approvedVacation && r.status === s).length;
+  const sick = off('Baixa Médica'), justified = off('Falta Justificada'), unjustified = off('Falta Injustificada');
   const conflicts = rows.filter(r => r.priorConflict).length;
   const todayIso = today();
   const body = h('tbody', {}, rows.map(r => {
@@ -60,7 +61,7 @@ function renderMonth(info, emp, y, m) {
     if (r.entries.length) status = h('span', { class: 'badge info', text: 'Trabalho' + (r.entries.length > 1 ? ` (${r.entries.length})` : '') });
     else if (r.approvedVacation) status = h('span', { class: 'badge ok', text: r.priorConflict ? 'Férias aprovadas · rever escala' : 'Férias aprovadas' });
     else {
-      status = options(h('select', { class: 'select status-select' + (r.status === 'Férias' ? ' is-holiday' : r.status === 'Baixa Médica' ? ' is-sick' : ''), 'aria-label': 'Situação do dia ' + r.day }), PERSON_DAY_TYPES.map(t => [t, t]), r.status);
+      status = options(h('select', { class: 'select status-select' + (r.status === 'Férias' ? ' is-holiday' : r.status === 'Baixa Médica' || r.status === 'Falta Injustificada' ? ' is-sick' : r.status === 'Falta Justificada' ? ' is-justified' : ''), 'aria-label': 'Situação do dia ' + r.day }), PERSON_DAY_TYPES.map(t => [t, t]), r.status);
       status.addEventListener('change', () => {
         setData('employeeDayStatuses', personDayKey(emp.id, r.date), status.value === 'Folga' ? undefined : status.value);
         toast('Situação do dia guardada.');
@@ -75,7 +76,7 @@ function renderMonth(info, emp, y, m) {
   }));
   pageEl().replaceChildren(...[
     backLink(`${base}/pessoa/${encodeURIComponent(emp.id)}`, 'Mudar de mês'),
-    summaryChips([['Dias de trabalho', work, true], ['Folgas', rows.length - work - holidays - sick], ['Férias', holidays], ['Baixa Médica', sick], ['Várias atribuições', rows.filter(r => r.entries.length > 1).length]]),
+    summaryChips([['Dias de trabalho', work, true], ['Folgas', rows.length - work - holidays - sick - justified - unjustified], ['Férias', holidays], ['Baixa Médica', sick], ['Faltas justificadas', justified], ['Faltas injustificadas', unjustified], ['Várias atribuições', rows.filter(r => r.entries.length > 1).length]]),
     conflicts ? h('div', { class: 'notice warn' }, h('span', { html: icon('alert', 20, 2), style: { display: 'contents' } }), h('span', { text: `${conflicts} ${conflicts === 1 ? 'dia tem' : 'dias têm'} trabalho atribuído em férias aprovadas. Revê as escalas das lojas.` })) : null,
     h('div', { class: 'table-wrap' }, h('table', { class: 'table person-table' },
       h('thead', {}, h('tr', {}, h('th', { text: 'Dia' }), h('th', { text: 'Loja / Evento / Local' }), h('th', { text: 'Horário' }), h('th', { text: 'Situação' }))), body))].filter(Boolean));

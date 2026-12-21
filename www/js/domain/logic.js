@@ -153,7 +153,7 @@ export function workplaceData(storeId) {
 }
 
 // ─── Horário individual (gerado das escalas) ──────────────────────────────
-export const PERSON_DAY_TYPES = ['Folga', 'Férias', 'Baixa Médica', 'Outra ausência'];
+export const PERSON_DAY_TYPES = ['Folga', 'Férias', 'Baixa Médica', 'Falta Justificada', 'Falta Injustificada', 'Outra ausência'];
 const validRef = (ref, emp) => ref === emp.id || normalize(ref) === normalize(emp.name);
 export function personScheduleEntries(emp, y, m) {
   const days = daysIn(y, m), result = new Map(), ym = monthKey(y, m);
@@ -300,7 +300,7 @@ export function payrollRows(emp, doc, y, m) {
     const billed = working && Object.hasOwn(doc.billed || {}, row.day) ? Number(doc.billed[row.day]) : null;
     return { ...row, working, base, billed,
       workplace: working ? [...new Set(row.entries.map(e => e.store))].join(' · ') : '',
-      reason: working ? '' : row.approvedVacation ? 'Férias' : ['Férias', 'Baixa Médica', 'Outra ausência'].includes(row.status) ? row.status : 'Folga',
+      reason: working ? '' : row.approvedVacation ? 'Férias' : PERSON_DAY_TYPES.includes(row.status) ? row.status : 'Folga',
       commission: working ? Math.round((billed || 0) * COMMISSION * 100) / 100 : 0 };
   });
 }

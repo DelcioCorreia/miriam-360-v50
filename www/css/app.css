@@ -602,6 +602,7 @@ details.card[open] > summary { margin-bottom: 16px; }
 .status-select { min-height: 38px; width: auto; min-width: 150px; border-radius: 12px; font-size: 14px; }
 .status-select.is-holiday { background: var(--success-soft); color: var(--success); font-weight: 600; }
 .status-select.is-sick { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+.status-select.is-justified { background: color-mix(in srgb, #f5a623 18%, transparent); color: #c98200; font-weight: 600; }
 
 /* Faturação diária. */
 .amount { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
