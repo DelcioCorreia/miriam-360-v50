@@ -232,9 +232,8 @@ img, svg { display: block; }
 .btn-tonal { --btn-bg: var(--primary-soft); --btn-ink: var(--primary-strong); box-shadow: none; }
 .btn-whatsapp { --btn-bg: #25d366; --btn-ink: #ffffff; box-shadow: none; }
 .btn-whatsapp:hover { background: #1ebe5b; }
-/* Folhas desenhadas fora do ecrã para gerar o PDF partilhável. */
-.pdf-render { position: fixed; left: -12000px; top: 0; pointer-events: none; }
-.pdf-render .sheet-a4.compact td, .pdf-render .sheet-a4.compact th { line-height: 1.3; }
+/* Folhas desenhadas atrás da app para gerar o PDF partilhável (o foreignObject precisa de as ver no sítio). */
+.pdf-render { position: absolute; left: 0; top: 0; z-index: -1; opacity: 0; pointer-events: none; }
 .btn-danger { --btn-bg: var(--danger-soft); --btn-ink: var(--danger); box-shadow: none; }
 .btn-text { --btn-bg: transparent; box-shadow: none; color: var(--primary-strong); padding: 0 12px; }
 .btn-text:hover { background: var(--primary-soft); }

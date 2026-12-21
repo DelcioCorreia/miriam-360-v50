@@ -118,6 +118,35 @@ function loadVendor(src) {
 }
 const safeFileName = name => String(name || 'Documento').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/ /g, '-').replace(/-{2,}/g, '-') + '.pdf';
 
+// O próprio navegador desenha a folha (SVG foreignObject): o texto fica exatamente como no ecrã.
+// O desenho clássico do html2canvas calcula mal a altura do texto em letra pequena (no tablet as
+// linhas sobrepunham-se), por isso só se usa se o navegador não suportar o primeiro.
+async function drawSheet(sheet) {
+  const r = sheet.getBoundingClientRect();
+  const base = { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true, scrollX: 0, scrollY: 0,
+    windowWidth: Math.max(1400, Math.ceil(sheet.scrollWidth) + 40),
+    // A folha está invisível na app; só a cópia usada para desenhar fica visível.
+    onclone: doc => doc.querySelectorAll('.pdf-render').forEach(el => { el.style.opacity = '1'; }) };
+  try {
+    const canvas = await window.html2canvas(sheet, { ...base, foreignObjectRendering: true,
+      x: r.left + window.scrollX, y: r.top + window.scrollY, width: sheet.offsetWidth, height: sheet.offsetHeight });
+    if (!isBlank(canvas)) return canvas;
+  } catch { /* segue para o desenho clássico */ }
+  return window.html2canvas(sheet, base);
+}
+// Folha toda da mesma cor (branca, preta ou vazia) = o foreignObject não funcionou neste aparelho.
+function isBlank(canvas) {
+  const probe = document.createElement('canvas');
+  probe.width = 64; probe.height = 46;
+  const g = probe.getContext('2d');
+  g.drawImage(canvas, 0, 0, 64, 46);
+  const px = g.getImageData(0, 0, 64, 46).data;
+  for (let i = 4; i < px.length; i += 4) {
+    if (Math.abs(px[i] - px[0]) + Math.abs(px[i + 1] - px[1]) + Math.abs(px[i + 2] - px[2]) + Math.abs(px[i + 3] - px[3]) > 24) return false;
+  }
+  return true;
+}
+
 // Desenha cada folha A4 do documento numa página do PDF.
 export async function markupToPdf(markup, { portrait = false } = {}) {
   await Promise.all([loadVendor('./vendor/html2canvas.min.js'), loadVendor('./vendor/jspdf.umd.min.js')]);
@@ -130,7 +159,7 @@ export async function markupToPdf(markup, { portrait = false } = {}) {
     const pdf = new window.jspdf.jsPDF({ orientation: portrait ? 'portrait' : 'landscape', unit: 'mm', format: 'a4', compress: true });
     const pw = portrait ? 210 : 297, ph = portrait ? 297 : 210;
     for (let i = 0; i < sheets.length; i++) {
-      const canvas = await window.html2canvas(sheets[i], { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true });
+      const canvas = await drawSheet(sheets[i]);
       if (i) pdf.addPage('a4', portrait ? 'portrait' : 'landscape');
       // Mantém a proporção: ajusta à largura e, se for mais alto, à altura.
       let w = pw, hh = canvas.height * pw / canvas.width;
