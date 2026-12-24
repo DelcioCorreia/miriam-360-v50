@@ -1,9 +1,9 @@
 import { h, $, $$, popover, iconButton, toast, sheet, field, button } from '../core/dom.js';
 import { icon } from './icons.js';
 import { CATEGORIES, MODULES, resolveModule, ROLES, RH_MODULE_KIND } from '../domain/catalog.js';
-import { state, on, canAccess, isAdmin, syncNow, pendingCount, stopSync, clearLocal } from '../core/store.js';
+import { state, on, canAccess, isAdmin, syncNow, pendingCount, stopSync, clearLocal, storesView, employeesSorted } from '../core/store.js';
 import { signOut, changePassword } from '../core/api.js';
-import { initials } from '../core/format.js';
+import { initials, normalize } from '../core/format.js';
 import { CONFIG } from '../config.js';
 
 export const moduleInfo = id => {
@@ -20,9 +20,9 @@ export function applyTheme() {
   const pref = localStorage.getItem(THEME_KEY) || 'system';
   const dark = pref === 'dark' || (pref === 'system' && media.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#f3f3f6');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0c101c' : '#e4e8f3');
 }
-media.addEventListener('change', applyTheme);
+media.addEventListener('change', () => { applyTheme(); if (els.themeBtn) renderThemeButton(); });
 export function setTheme(value) { localStorage.setItem(THEME_KEY, value); applyTheme(); }
 
 // ─── Instalação PWA ───────────────────────────────────────────────────────
@@ -36,11 +36,12 @@ let currentHash = '#/';
 export function mountShell(root) {
   els.navScroll = h('nav', { class: 'nav-scroll', 'aria-label': 'Módulos' });
   els.navFoot = h('div', { class: 'nav-foot' });
+  els.userAvatar = h('span', { class: 'avatar', 'aria-hidden': 'true' });
+  els.userName = h('b');
+  els.userRole = h('small');
   els.nav = h('aside', { class: 'nav', id: 'app-nav', 'aria-label': 'Navegação principal' },
     h('div', { class: 'nav-panel' },
-      h('a', { class: 'nav-brand', href: '#/' },
-        h('img', { src: './icons/icon.svg', alt: '' }),
-        h('div', {}, h('b', { text: 'Miriam 360' }), h('small', { text: 'Lojas & Pessoas' })),
+      h('div', { class: 'user-card' }, els.userAvatar, h('div', {}, els.userName, els.userRole),
         iconButton('close', 'Fechar menu', e => { e.preventDefault(); setNav(false); }, { class: 'btn btn-icon nav-close' })),
       els.navScroll, els.navFoot));
   els.scrim = h('div', { class: 'nav-scrim', onclick: () => setNav(false) });
@@ -49,10 +50,15 @@ export function mountShell(root) {
   els.syncText = h('span', { class: 'hide-mobile', text: 'A verificar…' });
   els.syncBtn = h('button', { class: 'chip-btn', type: 'button', title: 'Estado da sincronização', onclick: openSyncInfo }, els.syncDot, els.syncText);
   els.avatar = h('button', { class: 'avatar', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'Conta', onclick: openAccount });
+  els.crumbs = h('div', { class: 'crumbs' });
+  els.themeBtn = h('button', { class: 'top-ico', type: 'button', onclick: () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); renderThemeButton(); } });
   els.appbar = h('header', { class: 'appbar' },
     iconButton('menu', 'Abrir menu', () => setNav(true), { class: 'btn btn-icon menu-btn', 'aria-controls': 'app-nav' }),
-    els.title,
-    h('div', { class: 'appbar-actions' }, els.syncBtn, els.avatar));
+    h('a', { class: 'top-brand', href: '#/', 'aria-label': 'Miriam 360 — painel principal' }, h('span', { class: 'logo', html: icon('store', 20, 2) }), h('b', { text: 'Miriam' }), h('span', { text: '360' })),
+    els.title, els.crumbs,
+    h('div', { class: 'appbar-actions' },
+      h('button', { class: 'top-search', type: 'button', 'aria-label': 'Pesquisar', onclick: openSearch, html: icon('search', 17, 2) + '<span>Pesquisar</span>' }),
+      els.syncBtn, els.themeBtn, els.avatar));
   els.eyebrow = h('span', { class: 'eyebrow' });
   els.h1 = h('h1');
   els.lead = h('p');
@@ -64,8 +70,8 @@ export function mountShell(root) {
     dockLink('#/modulo/horario-lojas', 'calendar', 'Horários', 'horario-lojas'),
     dockLink('#/modulo/colaboradores', 'users', 'Equipa', 'colaboradores'),
     h('button', { type: 'button', 'aria-label': 'Menu', onclick: () => setNav(true), html: icon('grid', 20) + '<span>Menu</span>' }));
-  const main = h('div', { class: 'main' }, els.appbar, els.hero, els.page);
-  root.replaceChildren(h('div', { class: 'shell' }, els.nav, els.scrim, main, els.dock));
+  const main = h('div', { class: 'main' }, h('div', { class: 'panel' }, els.hero, els.page));
+  root.replaceChildren(h('div', { class: 'shell' }, els.appbar, els.nav, els.scrim, main, els.dock));
   if (!$('#print-root')) document.body.append(h('div', { id: 'print-root', 'aria-hidden': 'true' }));
 
   new IntersectionObserver(([entry]) => els.appbar.classList.toggle('is-scrolled', !entry.isIntersecting), { rootMargin: '-60px 0px 0px 0px' }).observe(els.h1);
@@ -74,6 +80,7 @@ export function mountShell(root) {
   on('me', () => { renderNav(); renderAvatar(); });
   on('data', d => { if (d.keys?.some(k => k.startsWith('menu|') || k.startsWith('store|'))) renderNav(); });
   renderAvatar();
+  renderThemeButton();
   renderSync(state.sync);
   return els;
 }
@@ -86,7 +93,9 @@ function setNav(open) {
   if (open) els.nav.querySelector('.nav-close')?.focus();
 }
 
-export function setHeader({ title, eyebrow = '', lead = '', actions = [] }) {
+export function setHeader({ title, eyebrow = '', lead = '', actions = [], compact = false }) {
+  els.hero.classList.toggle('is-compact', compact);
+  els.crumbs.replaceChildren(h('span', { text: CONFIG.appName }), h('i', { html: icon('chevron', 14, 2) }), h('b', { text: title }));
   els.h1.textContent = title;
   els.title.textContent = title;
   els.eyebrow.textContent = eyebrow;
@@ -118,16 +127,12 @@ export function renderNav() {
     navLink('#/', 'home', 'Painel principal', activeId === 'home', 'blue')
   ];
   for (const cat of CATEGORIES) {
-    const mods = modulesIn(cat.id);
-    const open = mods.some(m => m.id === activeId);
-    const group = h('details', { class: 'nav-group', open },
-      h('summary', {}, h('span', { class: 'ico', html: icon(cat.icon, 19) }), h('span', { text: cat.label }), h('span', { class: 'chev', html: icon('chevron', 16, 2.2) })),
-      h('div', { class: 'nav-sub' }, mods.map(m => {
-        const link = navLink('#/modulo/' + m.id, m.icon, m.name, m.id === activeId, m.tone);
-        if (isLocked(m.id)) link.append(h('span', { class: 'nav-lock', html: icon('lock', 14, 2) }));
-        return link;
-      })));
-    items.push(group);
+    items.push(h('div', { class: 'nav-label', text: cat.short }));
+    for (const m of modulesIn(cat.id)) {
+      const link = navLink('#/modulo/' + m.id, m.icon, m.name, m.id === activeId, m.tone);
+      if (isLocked(m.id)) link.append(h('span', { class: 'nav-lock', html: icon('lock', 14, 2) }));
+      items.push(link);
+    }
   }
   items.push(h('div', { class: 'nav-label', text: 'Plataforma' }));
   if (isAdmin()) items.push(navLink('#/backoffice', 'settings', 'Backoffice', activeId === 'backoffice', 'violet'));
@@ -143,8 +148,36 @@ function navLink(href, iconName, label, active, tone) {
 }
 
 function renderAvatar() {
-  const email = state.me?.user?.email || '';
-  els.avatar.textContent = initials(email.split('@')[0].replace(/[._-]+/g, ' '));
+  const me = state.me?.user || {};
+  const name = (me.email || '').split('@')[0].replace(/[._-]+/g, ' ');
+  els.avatar.textContent = els.userAvatar.textContent = initials(name);
+  els.userName.textContent = name.replace(/(^|\s)\S/g, c => c.toUpperCase()) || 'Conta';
+  els.userRole.textContent = ROLES[me.role] || 'Perfil por definir';
+}
+function renderThemeButton() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  els.themeBtn.innerHTML = icon(dark ? 'sun' : 'moon', 18, 1.9);
+  els.themeBtn.setAttribute('aria-label', dark ? 'Mudar para tema claro' : 'Mudar para tema escuro');
+}
+
+// Pesquisa rápida: só navegação (módulos, lojas e colaboradores); não altera dados.
+function openSearch() {
+  const results = h('div', { class: 'list search-results' });
+  let dialog;
+  const entries = [
+    ...CATEGORIES.flatMap(c => modulesIn(c.id)).map(m => [m.name, 'Módulo', '#/modulo/' + m.id, m.icon]),
+    ...storesView().map(s => [s.name, 'Horário da loja · ' + s.city, '#/modulo/horario-lojas/loja/' + encodeURIComponent(s.id), 'store']),
+    ...employeesSorted().map(e => [e.name, 'Horário do colaborador', '#/modulo/horario-colaborador/pessoa/' + encodeURIComponent(e.id), 'user'])
+  ];
+  const draw = q => {
+    const found = entries.filter(([name]) => normalize(name).includes(normalize(q))).slice(0, q ? 12 : MODULES.length);
+    results.replaceChildren(...found.length ? found.map(([name, sub, href, ic]) => h('a', { class: 'list-item', href, onclick: () => dialog?.close() },
+      h('span', { html: icon(ic, 18), style: { display: 'contents' } }), h('span', { class: 'li-text' }, h('strong', { text: name }), h('span', { text: sub })))) : [h('div', { class: 'empty', text: 'Nada encontrado.' })]);
+  };
+  const input = h('input', { class: 'input', type: 'search', autocomplete: 'off', placeholder: 'Módulo, loja ou colaborador', 'aria-label': 'Pesquisar', oninput: () => draw(input.value) });
+  draw('');
+  dialog = sheet({ title: 'Pesquisar', content: [h('label', { class: 'search' }, h('span', { html: icon('search', 19), style: { display: 'contents' } }), input), results], actions: [{ label: 'Fechar', close: true }] });
+  input.focus();
 }
 
 function renderSync(s) {
@@ -182,7 +215,7 @@ function openSyncInfo() {
 function openAccount() {
   const me = state.me?.user || {};
   const pref = localStorage.getItem(THEME_KEY) || 'system';
-  const themeBtn = (value, label, iconName) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(pref === value), onclick: () => setTheme(value) },
+  const themeBtn = (value, label, iconName) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(pref === value), onclick: () => { setTheme(value); renderThemeButton(); } },
     h('span', { html: icon(iconName, 20), style: { display: 'contents' } }), label, pref === value ? h('span', { html: icon('check', 18, 2.4), style: { marginLeft: 'auto', color: 'var(--primary)', display: 'flex' } }) : null);
   popover(els.avatar, [
     h('div', { class: 'popover-head' }, h('span', { class: 'avatar lg', text: els.avatar.textContent }),

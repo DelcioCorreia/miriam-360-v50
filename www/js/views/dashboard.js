@@ -1,71 +1,196 @@
-// Painel principal: destaque do dia, atalhos e grelha de módulos.
+// Painel principal: resumo do dia, faturação, equipa de hoje e módulos.
+// Só consulta dados já presentes no dispositivo: não grava nem faz pedidos novos ao servidor.
 import { h } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
 import { CATEGORIES } from '../domain/catalog.js';
-import { state, storesView, pendingCount } from '../core/store.js';
+import { state, storesView, canAccess, approvedLeaveOn, syncNow } from '../core/store.js';
 import { setHeader, pageEl, modulesIn, isLocked } from '../ui/shell.js';
+import { CONFIG } from '../config.js';
 import { searchBox } from '../ui/widgets.js';
-import { MONTHS, WEEKDAYS, normalize, money, today } from '../core/format.js';
-import { revenueForDay } from '../domain/logic.js';
-import { defaultPeriod } from './common.js';
+import { MONTHS, MONTHS_SHORT, WEEKDAYS, normalize, money, today, cellDate, daysIn, initials, ptDate } from '../core/format.js';
+import { revenueForDay, getSlot, slotSettings, slotHoursOn, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, STORE_CLOSED } from '../domain/logic.js';
+import { hasSlots, enabledTurns, isEventStore, orderedCities } from '../domain/stores.js';
+import { segmented } from './common.js';
 
-let filter = 'all', query = '';
+let filter = 'all', query = '', area = '';
+
+const euros = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
+const eur0 = v => euros.format(v);
+const link = (text, href) => h('a', { class: 'nx-link', href, text });
+const sum = list => list.reduce((s, v) => s + v, 0);
+
+function box(title, sub, end, cls, ...content) {
+  return h('section', { class: 'nx ' + cls },
+    h('header', {}, h('b', { text: title }), sub ? h('small', { text: sub }) : null, end ? h('span', { class: 'end' }, end) : null),
+    h('div', { class: 'nx-in' }, ...content));
+}
+
+// Quem trabalha hoje em cada loja (mesmas regras do Resumo de Horários).
+function teamOn(store, y, m, d) {
+  const date = cellDate(y, m, d), people = [];
+  let open = 0, closed = 0;
+  if (isEventStore(store)) {
+    const data = eventDayData(store.id, y, m, d);
+    for (const id of data.employeeIds) people.push({ id, name: employeeName(id), ...eventShiftHours(store.id, y, m, data.employeeShifts[id] || '') });
+  } else if (hasSlots(store.id)) {
+    const settings = slotSettings(store.id, y, m);
+    for (const t of enabledTurns(store.id)) {
+      const id = getSlot(store.id, y, m, d, t);
+      if (id === STORE_CLOSED) closed++;
+      else if (!id) open++;
+      else { const s = slotHoursOn(store.id, y, m, d, t, settings); people.push({ id, name: employeeName(id), start: s.start, end: s.end }); }
+    }
+  } else for (const emp of employeesInMonth(store.id, y, m)) {
+    const e = getShift(store.id, emp.id, date, 'plan');
+    if (e?.type === 'Loja Encerrada') closed++;
+    else if (e?.type === 'Trabalho' && !approvedLeaveOn(emp.id, date)) people.push({ id: emp.id, name: emp.name, start: e.start, end: e.end });
+  }
+  // «Por atribuir» só conta lojas que já têm escala neste dia.
+  return { people, closed, open: people.length || closed ? open : 0 };
+}
 
 export function render() {
-  const now = new Date();
-  const name = (state.me?.user?.email || '').split('@')[0].split(/[._-]/)[0];
-  const hello = now.getHours() < 12 ? 'Bom dia' : now.getHours() < 20 ? 'Boa tarde' : 'Boa noite';
-  setHeader({ title: 'Painel principal', eyebrow: hello + (name ? ', ' + name.charAt(0).toUpperCase() + name.slice(1) : ''), lead: 'Horários, faturação, vencimentos e processos de RH num só lugar.' });
-  const { month } = defaultPeriod();
-  const todayIso = today();
-  const revenueToday = storesView().reduce((s, st) => s + revenueForDay(st.id, todayIso), 0);
-  const pending = pendingCount();
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth() + 1, d = now.getDate(), iso = today();
+  const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+  setHeader({ title: 'Painel principal', compact: true });
+  const stores = storesView();
+  const team = new Map(stores.map(s => [s.id, teamOn(s, y, m, d)]));
+  const monthOf = (yy, mm, until) => new Map(stores.map(s => [s.id, Array.from({ length: until }, (_, i) => revenueForDay(s.id, cellDate(yy, mm, i + 1)))]));
+  const cur = monthOf(y, m, d), prev = CONFIG.years.includes(py) ? monthOf(py, pm, daysIn(py, pm)) : null;
+  const perDay = (map, n) => Array.from({ length: n }, (_, i) => sum([...map.values()].map(v => v[i])));
+  const A = perDay(cur, d), B = prev ? perDay(prev, daysIn(py, pm)) : [];
+  const total = sum(A), revenueToday = A[d - 1], done = sum(A.slice(0, d - 1)), before = sum(B.slice(0, d - 1));
+  const working = new Set([...team.values()].flatMap(t => t.people.map(p => p.id))).size;
+  const open = sum([...team.values()].map(t => t.open));
+  const lastWeek = new Date(y, m - 1, d - 7);
+  const lastWeekTotal = sum(stores.map(s => revenueForDay(s.id, cellDate(lastWeek.getFullYear(), lastWeek.getMonth() + 1, lastWeek.getDate()))));
 
-  const feature = h('a', { class: 'feature', href: `#/modulo/horario-lojas` },
-    h('small', { text: WEEKDAYS[now.getDay()] + ', ' + now.getDate() + ' de ' + MONTHS[now.getMonth()] }),
-    h('h2', { text: 'Horários de ' + MONTHS[month - 1] }),
-    h('p', { text: storesView().length + ' lojas e eventos · ' + state.employees.length + ' colaboradores na equipa' }),
-    h('span', { class: 'btn', style: { marginTop: '18px' }, html: icon('calendar', 18, 2) + '<span>Abrir horários</span>' }),
-    h('div', { class: 'feature-cal', 'aria-hidden': 'true' }, h('span', { text: MONTHS[now.getMonth()].slice(0, 3) }), h('strong', { text: String(now.getDate()) }), h('small', { text: WEEKDAYS[now.getDay()] })));
+  const kpi = (iconName, tone, label, value, ...sub) => h('div', { class: 'nk tone-' + tone }, h('span', { class: 'nk-t' }, h('i', { html: icon(iconName, 17) }), label), h('strong', { text: value }), h('small', {}, ...sub));
+  const change = done && before ? 100 * (done / before - 1) : null;
+  const summary = box('Resumo geral', `${WEEKDAYS[now.getDay()]}, ${d} de ${MONTHS[m - 1]}`,
+    h('button', { class: 'btn btn-sm', type: 'button', 'aria-label': 'Atualizar', html: icon('sync', 15, 2) + '<span>Atualizar</span>', onclick: syncNow }), 'nk-box',
+    h('div', { class: 'nks' },
+      kpi('receipt', 'blue', 'Faturação do mês', eur0(total), change === null ? MONTHS[m - 1]
+        : h('span', { class: 'delta ' + (change >= 0 ? 'up' : 'down'), title: `Dias 1 a ${d - 1}, comparados com os mesmos dias de ${MONTHS[pm - 1]}` }, h('i', { html: icon('trending', 13, 2.2) }), (change >= 0 ? '+' : '−') + Math.abs(change).toFixed(1).replace('.', ',') + '%'), change === null ? '' : ' vs. ' + MONTHS[pm - 1].toLowerCase()),
+      kpi('euro', 'green', 'Faturação de hoje', eur0(revenueToday), 'há uma semana: ' + eur0(lastWeekTotal)),
+      kpi('users', 'amber', 'A trabalhar hoje', String(working), `de ${state.employees.length} colaboradores`),
+      kpi('clock', 'rose', 'Turnos por atribuir', String(open), 'nas escalas de hoje')));
 
-  const quick = h('div', { class: 'quick' },
-    quickItem('#/modulo/faturacao-lojas', 'receipt', 'cyan', 'Faturação de hoje', money(revenueToday)),
-    quickItem('#/modulo/horario-colaborador', 'users', 'green', 'Horário ao colaborador', 'Gera o mapa individual em PDF'),
-    quickItem('#/modulo/colaboradores', 'users', 'blue', 'Colaboradores', state.employees.length + ' na lista única'),
-    pending ? quickItem('#/', 'cloud', 'amber', 'Por sincronizar', pending + ' alterações neste dispositivo') : null);
+  const best = total ? A.indexOf(Math.max(...A)) : -1;
+  const sales = box('Faturação diária', 'todas as lojas', link('Ver faturação', '#/modulo/faturacao-lojas'), 'sales',
+    h('div', { class: 'tabs' },
+      h('div', { class: 'on' }, h('small', { text: 'Total do mês' }), h('b', { text: eur0(total) })),
+      h('div', {}, h('small', { text: 'Média por dia' }), h('b', { text: d > 1 ? eur0(done / (d - 1)) : '—' })),
+      h('div', {}, h('small', { text: 'Melhor dia' }), h('b', { text: best < 0 ? '—' : `${best + 1} ${MONTHS_SHORT[m - 1]} · ${eur0(A[best])}` }))),
+    h('div', { class: 'leg' }, h('span', { class: 'l1', text: MONTHS[m - 1] }), prev ? h('span', { class: 'l2', text: MONTHS[pm - 1] }) : null),
+    chart(A, B, MONTHS[m - 1], MONTHS[pm - 1]));
 
-  const grid = h('div');
+  const cities = orderedCities(stores).map(c => [c, sum(stores.filter(s => s.city === c).flatMap(s => cur.get(s.id)))]);
+  const zones = box('Faturação por zona', MONTHS[m - 1], null, 'donut', ring(cities, total),
+    h('div', { class: 'rows' }, cities.map(([c, v], i) => h('div', {}, h('i', { class: 'z' + i % 5 }), h('span', { text: c }), h('em', { text: eur0(v) }), h('b', { text: total ? Math.round(100 * v / total) + '%' : '—' })))),
+    open ? h('a', { class: 'warnrow', href: '#/modulo/resumo-horarios' }, h('i', { html: icon('clock', 16, 2) }), h('span', { text: open === 1 ? '1 turno por atribuir hoje' : open + ' turnos por atribuir hoje' }), h('b', { text: 'Rever' })) : null);
+
+  pageEl().replaceChildren(h('div', { class: 'nx-grid' },
+    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sales, zones), storesToday(stores, team, cur, d), modules()),
+    side(stores, team, iso)));
+}
+
+// Gráfico de linhas: mês atual contra o mês anterior, com valores ao passar o rato ou o dedo.
+function chart(A, B, nameA, nameB) {
+  const N = 31, W = 640, H = 318, L = 50, R = 8, T = 10, F = 26;
+  const top = Math.max(100, ...A, ...B), step = [1, 2, 2.5, 5, 10].map(k => k * 10 ** Math.floor(Math.log10(top / 4))).find(s => s * 4 >= top), max = step * 4;
+  const X = i => L + (W - L - R) * i / (N - 1), Y = v => T + (H - T - F) * (1 - v / max);
+  const path = a => a.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
+  const label = v => v >= 1000 ? String(v / 1000).replace('.', ',') + ' mil' : String(v);
+  const grid = [0, 1, 2, 3, 4].map(i => `<line x1="${L}" x2="${W - R}" y1="${Y(step * i)}" y2="${Y(step * i)}" class="gl"/><text x="${L - 10}" y="${Y(step * i) + 4}" text-anchor="end">${label(step * i)}</text>`).join('')
+    + [1, 5, 10, 15, 20, 25, 31].map(i => `<text x="${X(i - 1)}" y="${H - 6}" text-anchor="middle">${i}</text>`).join('');
+  // O dia de hoje ainda está a decorrer: a linha termina no último dia completo.
+  const full = A.length > 1 ? A.slice(0, -1) : A;
+  const tip = h('div', { class: 'chart-tip', hidden: true });
+  const el = h('div', { class: 'chart', role: 'img', 'aria-label': `Faturação diária de ${nameA}${B.length ? ' comparada com ' + nameB : ''}`,
+    html: `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${grid}<path d="${path(full)}L${X(full.length - 1)} ${Y(0)}L${X(0)} ${Y(0)}Z" class="ar"/><path d="${path(B)}" class="pv"/><path d="${path(full)}" class="cu"/><line y1="${T}" y2="${Y(0)}" class="hl" visibility="hidden"/></svg>` });
+  el.append(tip);
+  const line = el.querySelector('.hl');
+  const show = e => {
+    const r = el.getBoundingClientRect(), i = Math.max(0, Math.min(N - 1, Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (N - 1))));
+    line.setAttribute('x1', X(i)); line.setAttribute('x2', X(i)); line.setAttribute('visibility', 'visible');
+    tip.replaceChildren(h('b', { text: 'Dia ' + (i + 1) }), ...[[nameA, A[i]], [nameB, B[i]]].filter(([, v]) => v !== undefined).map(([n, v]) => h('div', { text: `${n}: ${eur0(v)}` })));
+    tip.hidden = false;
+    const x = X(i) / W * r.width;
+    tip.style.left = (x > r.width / 2 ? x - tip.offsetWidth - 10 : x + 10) + 'px';
+  };
+  el.addEventListener('pointermove', show);
+  el.addEventListener('pointerdown', show);
+  el.addEventListener('pointerleave', () => { tip.hidden = true; line.setAttribute('visibility', 'hidden'); });
+  return el;
+}
+
+function ring(items, total) {
+  const C = 2 * Math.PI * 70;
+  let offset = 0;
+  const arcs = total ? items.map(([, v], i) => {
+    const f = v / total, arc = v ? `<circle cx="90" cy="90" r="70" class="z${i % 5}" stroke-dasharray="${f === 1 ? C : Math.max(1, f * C - 5)} ${C}" stroke-dashoffset="${-offset * C}"/>` : '';
+    offset += f;
+    return arc;
+  }).join('') : '<circle cx="90" cy="90" r="70" class="off"/>';
+  return h('div', { class: 'ring', html: `<svg viewBox="0 0 180 180" aria-hidden="true"><g transform="rotate(-90 90 90)" fill="none" stroke-width="13">${arcs}</g></svg><div><small>Total</small><b>${eur0(total)}</b></div>` });
+}
+
+function storesToday(stores, team, cur, d) {
+  const active = stores.filter(s => { const t = team.get(s.id); return t.people.length || t.closed || sum(cur.get(s.id)); });
+  const cities = orderedCities(active);
+  if (area && !cities.includes(area)) area = '';
+  const body = h('tbody'), tabs = h('span', { class: 'segwrap' });
+  const draw = () => {
+    tabs.replaceChildren(segmented([['', 'Todas'], ...cities.map(c => [c, c])], area, v => { area = v; draw(); }, 'Zona'), link('Ver todas', '#/modulo/resumo-horarios'));
+    body.replaceChildren(...active.filter(s => !area || s.city === area).map(s => {
+      const t = team.get(s.id), [cls, label] = t.people.length ? ['ok', 'Aberta'] : t.closed ? ['danger', 'Encerrada'] : ['', 'Sem escala'];
+      return h('tr', {},
+        h('td', {}, h('a', { href: `#/modulo/horario-lojas/loja/${encodeURIComponent(s.id)}`, title: 'Abrir no Horário Lojas' }, h('b', { text: s.name })), h('small', { text: s.city })),
+        h('td', {}, h('div', { class: 'faces' }, t.people.map(p => h('span', { class: 'face', title: p.name, text: initials(p.name) })), h('span', { class: 'nm', text: t.people.map(p => p.name.split(' ')[0]).join(', ') || '—' }))),
+        h('td', {}, h('span', { class: 'badge ' + cls, text: label })),
+        h('td', { class: 'money', text: money(cur.get(s.id)[d - 1]) }),
+        h('td', { class: 'money hm' }, h('b', { text: money(sum(cur.get(s.id))) })));
+    }));
+    if (!active.length) body.replaceChildren(h('tr', {}, h('td', { colspan: '5', class: 'muted', text: 'Ainda não há escalas nem faturação neste mês.' })));
+  };
+  draw();
+  return box('Lojas hoje', '', tabs, 'tbl', h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Loja', 'Equipa', 'Estado', 'Hoje', 'Mês'].map((t, i) => h('th', { class: i === 4 ? 'money hm' : i === 3 ? 'money' : null, text: t })))), body));
+}
+
+function side(stores, team, iso) {
+  const row = (name, sub, end, cls = '') => h('div', { class: 'prow' }, h('span', { class: 'face', text: initials(name) }), h('div', {}, h('b', { text: name }), h('small', { text: sub })), h('em', { class: cls, text: end }));
+  const none = text => h('div', { class: 'nx-empty', text });
+  const short = date => ptDate(date).slice(0, 5);
+  const work = stores.flatMap(s => team.get(s.id).people.map(p => row(p.name, s.name, p.start && p.end ? p.start + '–' + p.end : '')));
+  const cards = [box('A trabalhar hoje', '', link('Ver todos', '#/modulo/resumo-horarios'), 'pl', ...(work.length ? work.slice(0, 6) : [none('Sem escala para hoje.')]))];
+  // Férias já aprovadas: a mesma lista que os horários usam para bloquear turnos.
+  const leave = state.leave.filter(r => r.end >= iso && state.employees.some(e => e.id === r.employeeId)).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 4);
+  cards.push(box('Próximas férias', '', canAccess('mapa-ferias') ? link('Abrir mapa', '#/modulo/mapa-ferias') : null, 'pl', ...(leave.length ? leave.map(r => row(employeeName(r.employeeId), `${short(r.start)} a ${short(r.end)}`, r.start <= iso ? 'A decorrer' : 'Aprovado', 'gd')) : [none('Sem férias aprovadas marcadas.')])));
+  // Os pedidos são dados de RH: só aparecem a quem tem acesso e depois de abertos (o painel não os vai buscar).
+  if (canAccess('pedidos-trocas-outros')) {
+    const pending = state.rh.pedidos.filter(r => r.status === 'Pendente');
+    cards.push(box('Pedidos por aprovar', '', link('Abrir', '#/modulo/pedidos-trocas-outros'), 'pl', ...(!state.rhLoadedAt ? [none('Abre os pedidos para os consultar.')]
+      : pending.length ? pending.slice(0, 4).map(r => row(r.person || '—', r.kind || '', short(r.start))) : [none('Nenhum pedido pendente.')])));
+  }
+  return h('aside', { class: 'nx-side', 'aria-label': 'Hoje' }, ...cards);
+}
+
+// Grelha de módulos, com pesquisa e filtros.
+function modules() {
+  const grid = h('div', { class: 'nx-mods' });
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar módulos' });
   const drawChips = () => chips.replaceChildren(...[['all', 'Todos'], ...CATEGORIES.map(c => [c.id, c.short])].map(([id, label]) =>
     h('button', { type: 'button', class: 'chip', 'aria-pressed': String(filter === id), text: label, onclick: () => { filter = id; drawChips(); drawGrid(); } })));
   const drawGrid = () => {
     const q = normalize(query);
-    const sections = [];
-    for (const cat of CATEGORIES) {
-      if (filter !== 'all' && filter !== cat.id) continue;
-      const mods = modulesIn(cat.id).filter(m => !q || normalize(m.name + ' ' + m.description).includes(q));
-      if (!mods.length) continue;
-      sections.push(h('section', {},
-        h('div', { class: 'section-title' }, h('h2', { text: cat.label }), h('span', { text: mods.length + (mods.length === 1 ? ' módulo' : ' módulos') })),
-        h('div', { class: 'module-grid', style: { marginTop: '10px' } }, mods.map(moduleCard))));
-    }
-    if (!sections.length) sections.push(h('div', { class: 'card empty' }, h('strong', { text: 'Nenhum módulo encontrado' }), h('span', { text: 'Experimenta outro termo de pesquisa.' })));
-    grid.replaceChildren(...sections);
+    const mods = CATEGORIES.filter(c => filter === 'all' || filter === c.id).flatMap(c => modulesIn(c.id)).filter(m => !q || normalize(m.name + ' ' + m.description).includes(q));
+    grid.replaceChildren(mods.length ? h('div', { class: 'module-grid' }, mods.map(moduleCard)) : h('div', { class: 'card empty' }, h('strong', { text: 'Nenhum módulo encontrado' }), h('span', { text: 'Experimenta outro termo de pesquisa.' })));
   };
   drawChips();
   drawGrid();
-
-  pageEl().replaceChildren(
-    h('div', { class: 'dash-top' }, feature, quick),
-    h('div', { class: 'toolbar' }, h('div', { class: 'grow' }, searchBox('Pesquisar módulos', query, v => { query = v; drawGrid(); })), chips),
-    grid);
-}
-
-function quickItem(href, iconName, tone, title, text) {
-  return h('a', { class: 'quick-item', href },
-    h('span', { class: 'icon-tile sm tone-' + tone, html: icon(iconName) }),
-    h('span', { class: 'li-text', style: { display: 'grid' } }, h('strong', { text: title }), h('span', { class: 'muted', style: { fontSize: '13px' }, text })),
-    h('span', { class: 'arrow', html: icon('chevron', 18, 2) }));
+  return h('section', { class: 'nx-mods' }, h('div', { class: 'section-title' }, h('h2', { text: 'Módulos' })),
+    h('div', { class: 'toolbar' }, h('div', { class: 'grow' }, searchBox('Pesquisar módulos', query, v => { query = v; drawGrid(); })), chips), grid);
 }
 
 function moduleCard(m) {

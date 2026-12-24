@@ -2,7 +2,7 @@
 // Pedidos ao Supabase nunca passam pela cache.
 const VERSION = 'miriam360-v50.0.16';
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './css/app.css', './css/print.css',
+  './', './index.html', './manifest.webmanifest', './css/app.css', './css/tema.css', './css/print.css', './fonts/inter.woff2',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
   './js/app.js', './js/config.js',
   './js/core/api.js', './js/core/dom.js', './js/core/format.js', './js/core/idb.js', './js/core/store.js',
