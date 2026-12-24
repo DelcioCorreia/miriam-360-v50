@@ -85,13 +85,8 @@ export function render() {
     h('div', { class: 'leg' }, h('span', { class: 'l1', text: MONTHS[m - 1] }), prev ? h('span', { class: 'l2', text: MONTHS[pm - 1] }) : null),
     chart(A, B, MONTHS[m - 1], MONTHS[pm - 1]));
 
-  const cities = orderedCities(stores).map(c => [c, sum(stores.filter(s => s.city === c).flatMap(s => cur.get(s.id)))]);
-  const zones = box('Faturação por zona', MONTHS[m - 1], null, 'donut', ring(cities, total),
-    h('div', { class: 'rows' }, cities.map(([c, v], i) => h('div', {}, h('i', { class: 'z' + i % 5 }), h('span', { text: c }), h('em', { text: eur0(v) }), h('b', { text: total ? Math.round(100 * v / total) + '%' : '—' })))),
-    open ? h('a', { class: 'warnrow', href: '#/modulo/resumo-horarios' }, h('i', { html: icon('clock', 16, 2) }), h('span', { text: open === 1 ? '1 turno por atribuir hoje' : open + ' turnos por atribuir hoje' }), h('b', { text: 'Rever' })) : null);
-
   pageEl().replaceChildren(h('div', { class: 'nx-grid' },
-    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sales, zones), storesToday(stores, team, cur, d), modules()),
+    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sales, nextMonth(stores, y, m)), storesToday(stores, team, cur, d), modules()),
     side(stores, team, iso)));
 }
 
@@ -125,15 +120,36 @@ function chart(A, B, nameA, nameB) {
   return el;
 }
 
-function ring(items, total) {
-  const C = 2 * Math.PI * 70;
-  let offset = 0;
-  const arcs = total ? items.map(([, v], i) => {
-    const f = v / total, arc = v ? `<circle cx="90" cy="90" r="70" class="z${i % 5}" stroke-dasharray="${f === 1 ? C : Math.max(1, f * C - 5)} ${C}" stroke-dashoffset="${-offset * C}"/>` : '';
-    offset += f;
-    return arc;
-  }).join('') : '<circle cx="90" cy="90" r="70" class="off"/>';
-  return h('div', { class: 'ring', html: `<svg viewBox="0 0 180 180" aria-hidden="true"><g transform="rotate(-90 90 90)" fill="none" stroke-width="13">${arcs}</g></svg><div><small>Total</small><b>${eur0(total)}</b></div>` });
+// Horários do mês seguinte: lojas completas e lojas onde ainda faltam turnos.
+// Mesma conta do «Progresso» em Horário Lojas: um turno com férias aprovadas está por preencher; «Loja Encerrada» conta como feito.
+function scheduleProgress(store, y, m) {
+  const days = daysIn(y, m), slots = hasSlots(store.id), turns = slots ? enabledTurns(store.id) : [0];
+  const people = slots ? [] : employeesInMonth(store.id, y, m);
+  let done = 0;
+  for (let d = 1; d <= days; d++) {
+    const date = cellDate(y, m, d);
+    if (slots) for (const t of turns) { const id = getSlot(store.id, y, m, d, t); if (id && !approvedLeaveOn(id, date)) done++; }
+    // Loja com horário por pessoa: o dia está feito quando alguém trabalha ou a loja está encerrada.
+    else if (people.some(e => { const type = getShift(store.id, e.id, date, 'plan')?.type; return type === 'Loja Encerrada' || (type === 'Trabalho' && !approvedLeaveOn(e.id, date)); })) done++;
+  }
+  return { store, done, left: days * turns.length - done, unit: slots ? ['turno', 'turnos'] : ['dia', 'dias'] };
+}
+
+function nextMonth(stores, y, m) {
+  const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
+  const title = 'Horários de ' + MONTHS[nm - 1];
+  if (!CONFIG.years.includes(ny)) return box(title, '', null, 'next', h('div', { class: 'nx-empty', text: 'Este mês ainda não está disponível na app.' }));
+  // Os eventos não entram: não têm turnos fixos para completar.
+  const all = stores.filter(s => !isEventStore(s)).map(s => scheduleProgress(s, ny, nm));
+  const missing = all.filter(x => x.left), complete = all.filter(x => !x.left);
+  const row = x => h('a', { class: x.left ? 'todo' : 'done', href: `#/modulo/horario-lojas/loja/${encodeURIComponent(x.store.id)}/${ny}/${nm}` },
+    h('i', { html: icon(x.left ? 'clock' : 'check', 14, 2.4) }), h('span', { text: x.store.name }),
+    h('b', { text: !x.left ? 'Feito' : !x.done ? 'Por começar' : `${x.left} ${x.unit[x.left === 1 ? 0 : 1]}` }));
+  const group = (label, items) => items.length ? [h('h4', { text: `${label} (${items.length})` }), ...items.map(row)] : [];
+  return box(title, ny === y ? '' : String(ny), null, 'next',
+    h('div', { class: 'next-sum' }, h('strong', { text: `${complete.length} de ${all.length}` }), h('span', { text: all.length === 1 ? 'loja completa' : 'lojas completas' })),
+    h('progress', { max: all.length || 1, value: complete.length, 'aria-label': 'Lojas com horário completo' }),
+    ...group('Faltam', missing), ...group('Completos', complete));
 }
 
 function storesToday(stores, team, cur, d) {
