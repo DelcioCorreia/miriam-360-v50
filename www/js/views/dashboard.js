@@ -132,7 +132,7 @@ function scheduleProgress(store, y, m) {
     // Loja com horário por pessoa: o dia está feito quando alguém trabalha ou a loja está encerrada.
     else if (people.some(e => { const type = getShift(store.id, e.id, date, 'plan')?.type; return type === 'Loja Encerrada' || (type === 'Trabalho' && !approvedLeaveOn(e.id, date)); })) done++;
   }
-  return { store, done, left: days * turns.length - done, unit: slots ? ['turno', 'turnos'] : ['dia', 'dias'] };
+  return { store, done, left: days * turns.length - done, unit: slots ? '' : days * turns.length - done === 1 ? ' dia' : ' dias' };
 }
 
 function nextMonth(stores, y, m) {
@@ -144,7 +144,7 @@ function nextMonth(stores, y, m) {
   const missing = all.filter(x => x.left), complete = all.filter(x => !x.left);
   const row = x => h('a', { class: x.left ? 'todo' : 'done', href: `#/modulo/horario-lojas/loja/${encodeURIComponent(x.store.id)}/${ny}/${nm}` },
     h('i', { html: icon(x.left ? 'clock' : 'check', 14, 2.4) }), h('span', { text: x.store.name }),
-    h('b', { text: !x.left ? 'Feito' : !x.done ? 'Por começar' : `${x.left} ${x.unit[x.left === 1 ? 0 : 1]}` }));
+    h('b', { text: !x.left ? 'Feito' : !x.done ? 'Por começar' : `${x.left === 1 ? 'Falta' : 'Faltam'} ${x.left}${x.unit}` }));
   const group = (label, items) => items.length ? [h('h4', { text: `${label} (${items.length})` }), ...items.map(row)] : [];
   return box(title, ny === y ? '' : String(ny), null, 'next',
     h('div', { class: 'next-sum' }, h('strong', { text: `${complete.length} de ${all.length}` }), h('span', { text: all.length === 1 ? 'loja completa' : 'lojas completas' })),
