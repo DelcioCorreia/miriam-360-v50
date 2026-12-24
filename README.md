@@ -50,7 +50,9 @@ git tag v50.0.0
 git push origin v50.0.0
 ```
 
-O APK é uma compilação *debug*, instalável diretamente no telemóvel (é preciso autorizar «fontes desconhecidas»). Para a Play Store será preciso uma chave de assinatura.
+O APK é uma compilação *debug*, instalável diretamente no telemóvel (é preciso autorizar «fontes desconhecidas»). A Play Store exigiria outro tipo de compilação.
+
+**Chave fixa do Android:** o segredo `ANDROID_KEYSTORE` (Settings → Secrets and variables → Actions) guarda a chave que assina o APK, em base64 (PKCS#12, alias e palavra-passe `miriam360`). Com a mesma chave, cada versão instala-se por cima da anterior. Sem o segredo, a compilação avisa e usa uma chave temporária. Guarda uma cópia num gestor de palavras-passe: se a chave se perder ou mudar, é preciso desinstalar a app uma vez em cada aparelho. Quem tiver a chave pode criar atualizações falsas da app, por isso nunca a partilhes.
 
 ## Manutenção automática (plano gratuito do Supabase)
 

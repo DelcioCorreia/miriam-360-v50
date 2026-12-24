@@ -70,6 +70,15 @@ jobs:
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - name: Nome do ficheiro
         run: cp android/app/build/outputs/apk/debug/app-debug.apk Miriam360-Android.apk
+      - name: Assinar com a chave fixa
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -z "${ANDROID_KEYSTORE:-}" ]; then
+            echo "::warning::Sem o segredo ANDROID_KEYSTORE: o APK fica com uma chave temporária e obriga a desinstalar a app antes de atualizar."
+            exit 0
+          fi
+          bash tools/assinar-apk.sh Miriam360-Android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Miriam360-Android
