@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "miriam-teste",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tools/mock-server.mjs", "www", "5360"],
+      "port": 5360
+    }
+  ]
+}
