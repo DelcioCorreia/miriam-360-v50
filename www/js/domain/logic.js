@@ -330,7 +330,7 @@ export function payrollCalculate(emp, doc, y, m) {
 // ─── Faturação dos colaboradores → faturação das lojas ───────────────────
 // O valor faturado por cada colaborador num dia (Vencimentos) é somado na loja onde trabalhou
 // nesse dia (lida dos horários). Valores automáticos ficam marcados { value, auto: true };
-// um valor escrito à mão na Faturação Lojas tem prioridade e não é substituído.
+// a Faturação Lojas é só de consulta, por isso a soma substitui qualquer valor antigo.
 export function staffBilledFor(y, m) {
   const ym = monthKey(y, m), totals = new Map();
   for (const doc of state.rh.salarios) {
@@ -359,8 +359,6 @@ export function syncStaffRevenue(y, m) {
   const changes = [];
   for (const key of keys) {
     const want = totals.get(key), current = state.data.dailyRevenue[key];
-    const manual = Object.hasOwn(state.data.dailyRevenue, key) && !isAutoRevenue(current) && numeric(current) > 0;
-    if (manual) continue;
     if (want === undefined) { if (isAutoRevenue(current)) changes.push([key, undefined]); continue; }
     if (!isAutoRevenue(current) || numeric(current.value) !== want) changes.push([key, { value: want, auto: true }]);
   }

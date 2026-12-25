@@ -1,6 +1,6 @@
 {
   "name": "miriam360",
-  "version": "50.0.19",
+  "version": "50.0.20",
   "private": true,
   "description": "Miriam 360 · Lojas & Pessoas — web (GitHub Pages), Windows (Tauri) e Android (Capacitor).",
   "scripts": {

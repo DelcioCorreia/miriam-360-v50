@@ -604,8 +604,6 @@ details.card[open] > summary { margin-bottom: 16px; }
 .status-select.is-justified { background: color-mix(in srgb, #f5a623 18%, transparent); color: #c98200; font-weight: 600; }
 
 /* Faturação diária. */
-.amount { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
-.amount input { width: 140px; text-align: right; min-height: 42px; border-radius: 12px; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 /* Acumulados por localidade. */
 .accum-hero { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; align-items: flex-end; border-radius: var(--r-xl); padding: 24px; color: #fff; background: linear-gradient(135deg, #0f7b5a, #19a37a 55%, #2fc39a); box-shadow: var(--shadow-2); }
