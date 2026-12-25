@@ -42,7 +42,7 @@ export function on(event, fn) {
   listeners.get(event).add(fn);
   return () => listeners.get(event)?.delete(fn);
 }
-function emit(event, detail) {
+export function emit(event, detail) {
   for (const fn of listeners.get(event) || []) {
     try { fn(detail); } catch (error) { console.error('[Miriam 360]', error); }
   }
@@ -218,7 +218,16 @@ export async function pushNow() {
       }
       if (result?.error === 'conflict') {
         await pull({ silent: true });
+        // Soma automática calculada em dois aparelhos ao mesmo tempo: fica a da nuvem, sem incomodar ninguém.
+        for (const { id } of result.conflicts) {
+          const mine = pending.get(id);
+          if (!mine || !id.startsWith('data|dailyRevenue|') || !(mine.deleted || mine.value?.auto)) continue;
+          pending.delete(id); applyKey(id);
+        }
+        updatePendingCount();
+        persistSoon();
         state.sync.conflicts = result.conflicts.map(c => c.id).filter(id => pending.has(id));
+        if (!state.sync.conflicts.length) continue;
         setSync('conflict', state.sync.conflicts.length + ' registos alterados noutro dispositivo');
         emit('conflict', state.sync.conflicts);
         return;

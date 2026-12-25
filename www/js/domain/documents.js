@@ -3,7 +3,7 @@ import { esc } from '../core/dom.js';
 import { MONTHS, DAYS_SHORT, cellDate, daysIn, weekday, money, pad2, formatClock, percent, fmtHours, parseHours, initials } from '../core/format.js';
 import { approvedLeaveOn, storesView } from '../core/store.js';
 import { legalCompany, legalWorktime, HEADQUARTERS, enabledTurns, turnLabel, orderedCities, storesInCity } from './stores.js';
-import { slotSettings, getSlot, employeeName, workplaceData, eventMonthData, eventDayData, eventShiftHours, eventShiftLabel, labelStore, personRows, revenueValues, totalize, EVENT_MAX, STORE_CLOSED, STORE_CLOSED_LABEL, fixedDayHours, slotHoursOn } from './logic.js';
+import { slotSettings, getSlot, employeeName, workplaceData, eventMonthData, eventDayData, eventShiftHours, eventShiftLabel, labelStore, personRows, revenueValues, totalize, EVENT_MAX, STORE_CLOSED, STORE_CLOSED_LABEL, fixedDayHours, slotHoursOn, storeDayStates, STORE_STATES } from './logic.js';
 
 const weekendClass = (y, m, d) => { const w = weekday(y, m, d); return w === 0 || w === 6 ? ' class="weekend"' : ''; };
 // Linha de dia: fim de semana sombreado e separação visual no início de cada semana (segunda-feira).
@@ -205,12 +205,12 @@ export function payslipDocument(emp, doc, calc, y, m) {
 }
 
 export function revenueDocument(store, y, m) {
-  const values = revenueValues(store.id, y, m), t = totalize(values);
-  const lines = values.map((v, i) => `<tr${weekendClass(y, m, i + 1)}><td>${i + 1}</td><td>${DAYS_SHORT[weekday(y, m, i + 1)]}</td><td>${v > 0 ? 'Loja aberta' : 'Loja fechada'}</td><td class="money">${money(v)}</td></tr>`).join('');
+  const values = revenueValues(store.id, y, m), t = totalize(values), states = storeDayStates(store.id, y, m);
+  const lines = values.map((v, i) => `<tr${weekendClass(y, m, i + 1)}><td>${i + 1}</td><td>${DAYS_SHORT[weekday(y, m, i + 1)]}</td><td>${STORE_STATES[states[i]]}</td><td class="money">${money(v)}</td></tr>`).join('');
   return `<article class="sheet-a4">
     <div class="doc-head"><div><div class="kicker">Miriam 360 · Faturação</div><h1>Faturação mensal</h1><p class="sub">${esc(store.name)}</p></div><div class="right"><strong>${MONTHS[m - 1]} ${y}</strong><span>${esc(store.city)}</span></div></div>
     <table class="doc-table"><thead><tr><th style="width:12mm">Dia</th><th style="width:16mm">Semana</th><th>Estado da loja</th><th class="money">Faturação (€)</th></tr></thead><tbody>${lines}</tbody></table>
-    <div class="doc-summary"><span>Dias de funcionamento<b>${t.open}</b></span><span>Total faturado<b>${money(t.total)}</b></span><span>Média por dia aberto<b>${money(t.average)}</b></span></div>
+    <div class="doc-summary"><span>Dias de funcionamento<b>${states.filter(s => s === 'open').length}</b></span><span>Total faturado<b>${money(t.total)}</b></span><span>Média por dia faturado<b>${money(t.average)}</b></span></div>
     <div class="doc-foot"><span>${esc(store.name)} · ${MONTHS[m - 1]} ${y}</span><span>Gerado a ${new Date().toLocaleDateString('pt-PT')} · Miriam 360</span></div>
   </article>`;
 }

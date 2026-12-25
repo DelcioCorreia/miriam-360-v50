@@ -1,5 +1,5 @@
 // Regras de negócio da Miriam 360 (portadas da V43.3, sem alteração de comportamento).
-import { state, setData, getData, storesView, employeesSorted, approvedLeaveOn } from '../core/store.js';
+import { state, setData, getData, storesView, employeesSorted, approvedLeaveOn, batch, emit, pull, loadRh, reloadLeave } from '../core/store.js';
 import { cellDate, daysIn, monthKey, weekday, DAYS_SHORT, normalize, numeric } from '../core/format.js';
 import { hasSlots, enabledTurns, slotKey, slotPeriodKey, slotDefaults, turnLabel, isEventStore, standardAddress } from './stores.js';
 
@@ -253,6 +253,21 @@ export function revenueForDay(storeId, date) {
   return Math.max(0, Math.round(state.records.faturacao.filter(r => r.store === storeId && r.date === date).reduce((s, r) => s + recordAmount(r), 0) * 100) / 100);
 }
 export const revenueValues = (storeId, y, m) => Array.from({ length: daysIn(y, m) }, (_, i) => revenueForDay(storeId, cellDate(y, m, i + 1)));
+// Estado da loja em cada dia do mês, lido dos horários (os mesmos que dão o local de trabalho nos Vencimentos):
+// aberta se alguém trabalha nesse dia ou se há faturação; encerrada se está marcada «Loja Encerrada»; senão, sem escala.
+export const STORE_STATES = { open: 'Loja aberta', closed: 'Loja encerrada', none: 'Sem escala' };
+export function storeDayStates(storeId, y, m) {
+  const event = isEvent(storeId), slots = !event && hasSlots(storeId), people = event || slots ? [] : employeesInMonth(storeId, y, m);
+  return Array.from({ length: daysIn(y, m) }, (_, i) => {
+    const d = i + 1, date = cellDate(y, m, d);
+    let open = revenueForDay(storeId, date) > 0, closed = false;
+    const seen = (id, works) => { if (id === STORE_CLOSED) closed = true; else if (id && works && !approvedLeaveOn(id, date)) open = true; };
+    if (event) for (const id of eventDayData(storeId, y, m, d).employeeIds) seen(id, true);
+    else if (slots) for (const t of enabledTurns(storeId)) seen(getSlot(storeId, y, m, d, t), true);
+    else for (const e of people) { const type = getShift(storeId, e.id, date, 'plan')?.type; seen(type === 'Loja Encerrada' ? STORE_CLOSED : e.id, type === 'Trabalho'); }
+    return open ? 'open' : closed ? 'closed' : 'none';
+  });
+}
 export function totalize(values) {
   const cents = values.reduce((s, v) => s + Math.round(v * 100), 0);
   const open = values.filter(v => v > 0).length;
@@ -328,6 +343,8 @@ export function staffBilledFor(y, m) {
       if (!Number.isFinite(n) || n <= 0 || !plan.has(d)) continue;
       const entry = plan.get(d)[0];
       if (!entry?.storeId) continue;
+      // Férias aprovadas: nos Vencimentos esse dia também não conta como trabalhado.
+      if (approvedLeaveOn(emp.id, cellDate(y, m, d))) continue;
       const key = revenueKey(entry.storeId, cellDate(y, m, d));
       totals.set(key, Math.round(((totals.get(key) || 0) + n) * 100) / 100);
     }
@@ -348,5 +365,31 @@ export function syncStaffRevenue(y, m) {
     if (!isAutoRevenue(current) || numeric(current.value) !== want) changes.push([key, { value: want, auto: true }]);
   }
   return changes;
+}
+// Vai buscar os Vencimentos à nuvem e atualiza a soma automática de todos os meses com faturado.
+// Só corre com acesso aos Vencimentos e dados confirmados pelo servidor; os outros perfis recebem os valores pela sincronização.
+let staffRevenueFetch = null, staffRevenueAt = 0;
+export function refreshStaffRevenue() {
+  if (state.me?.modules?.['vencimentos-colaboradores'] !== true || state.me.offline || !navigator.onLine) return Promise.resolve(0);
+  if (Date.now() - staffRevenueAt < 15000) return Promise.resolve().then(applyStaffRevenue);
+  return staffRevenueFetch ||= (async () => {
+    try {
+      if (!await pull({ silent: true }) || !await reloadLeave(true)) return 0;
+      await loadRh();
+      staffRevenueAt = Date.now();
+      return applyStaffRevenue();
+    } catch { return 0; } finally { staffRevenueFetch = null; }
+  })();
+}
+function applyStaffRevenue() {
+  if (!state.rhLoadedAt || !state.employees.length || state.sync.status === 'conflict') return 0;
+  const months = new Set(state.rh.salarios.map(r => r?.month));
+  for (const [key, value] of Object.entries(state.data.dailyRevenue)) if (isAutoRevenue(value)) months.add(key.slice(key.lastIndexOf('::') + 2).slice(0, 7));
+  const changes = [...months].filter(p => /^\d{4}-\d{2}$/.test(p)).flatMap(p => syncStaffRevenue(...p.split('-').map(Number)));
+  if (!changes.length) return 0;
+  batch(() => { for (const [key, value] of changes) setData('dailyRevenue', key, value); });
+  // Redesenha a página aberta (nunca enquanto se escreve).
+  emit('data', { origin: 'remote', keys: changes.map(([key]) => 'data|dailyRevenue|' + key) });
+  return changes.length;
 }
 export const salaryAmount = r => numeric(r.base) + numeric(r.extras) - numeric(r.deductions);

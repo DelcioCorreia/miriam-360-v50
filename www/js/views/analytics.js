@@ -6,7 +6,7 @@ import { setHeader, pageEl, moduleInfo, button } from '../ui/shell.js';
 import { previewPdf, locIcon } from '../ui/widgets.js';
 import { MONTHS, money, percent, euro, monthKey } from '../core/format.js';
 import { orderedCities, storesInCity } from '../domain/stores.js';
-import { salesByStore } from '../domain/logic.js';
+import { salesByStore, refreshStaffRevenue } from '../domain/logic.js';
 import { salesDocument } from '../domain/documents.js';
 import { defaultPeriod, segmented, downloadCSV } from './common.js';
 import { CONFIG } from '../config.js';
@@ -14,6 +14,7 @@ import { CONFIG } from '../config.js';
 const view = { year: null, month: null, store: '' };
 
 export function render({ moduleId }) {
+  refreshStaffRevenue();
   const annual = moduleId === 'vendas-totais-lojas';
   const info = moduleInfo(moduleId);
   if (!view.year) Object.assign(view, defaultPeriod());
