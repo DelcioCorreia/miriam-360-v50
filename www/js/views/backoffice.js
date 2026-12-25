@@ -3,7 +3,7 @@ import { h, sheet, field, options, toast, confirmSheet, iconButton, emptyState }
 import { icon } from '../ui/icons.js';
 import { state, put, remove, isAdmin, backupJSON, storesView } from '../core/store.js';
 import { rpc, fn } from '../core/api.js';
-import { setHeader, pageEl, button, modulesIn } from '../ui/shell.js';
+import { paintAvatar, setHeader, pageEl, button, modulesIn } from '../ui/shell.js';
 import { locIcon } from '../ui/widgets.js';
 import { ROLES, CATEGORIES, TONES, ICONS, MODULES } from '../domain/catalog.js';
 import { initials, uid, normalize } from '../core/format.js';
@@ -38,7 +38,7 @@ async function accounts(body) {
       h('div', {}, h('h3', { text: 'Contas de acesso' }), h('p', { text: 'Contas novas ficam ativas de imediato. Contas criadas fora da app aguardam ativação aqui.' })),
       button('Nova conta', { kind: 'primary', icon: 'plus', onClick: () => createAccount(redraw) }))),
     h('div', { class: 'list' }, users.map(u => h('div', { class: 'list-item', role: 'button', tabindex: '0', onclick: e => { if (!e.target.closest('button')) editAccount(u, redraw); } },
-      h('span', { class: 'avatar' + (u.active ? '' : ' soft'), text: initials(u.email.split('@')[0].replace(/[._-]+/g, ' ')) }),
+      paintAvatar(h('span', { class: 'avatar' + (u.active ? '' : ' soft') }), u.id, initials(u.email.split('@')[0].replace(/[._-]+/g, ' '))),
       h('span', { class: 'li-text' }, h('strong', { text: u.email + (u.id === me ? ' (tu)' : '') }),
         h('span', { text: (ROLES[u.role] || u.role) + (u.lastSignIn ? ' · último acesso ' + new Date(u.lastSignIn).toLocaleDateString('pt-PT') : ' · sem acessos') })),
       h('span', { class: 'li-end' }, h('span', { class: 'badge ' + (u.active ? 'ok' : 'warn'), text: u.active ? 'Ativa' : 'Por ativar' }), h('span', { html: icon('chevron', 18, 2), style: { display: 'flex' } }))))),

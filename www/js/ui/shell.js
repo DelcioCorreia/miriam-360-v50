@@ -78,7 +78,7 @@ export function mountShell(root) {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') setNav(false); });
   on('sync', renderSync);
   on('me', () => { renderNav(); renderAvatar(); });
-  on('data', d => { if (d.keys?.some(k => k.startsWith('menu|') || k.startsWith('store|'))) renderNav(); });
+  on('data', d => { if (d.keys?.some(k => k.startsWith('menu|') || k.startsWith('store|'))) renderNav(); if (d.origin === 'load' || d.keys?.some(k => k.startsWith('meta|photo-'))) renderAvatar(); });
   renderAvatar();
   renderThemeButton();
   renderSync(state.sync);
@@ -147,10 +147,17 @@ function navLink(href, iconName, label, active, tone) {
     h('span', { text: label }));
 }
 
+// Foto de perfil (opcional): guardada na nuvem em «meta|photo-<conta>»; sem foto, mostra as iniciais.
+export function paintAvatar(el, userId, text) {
+  const photo = state.meta['photo-' + userId];
+  if (typeof photo === 'string' && /^data:image\/(webp|jpeg|png);base64,/.test(photo)) el.replaceChildren(h('img', { src: photo, alt: '' }));
+  else el.textContent = text;
+  return el;
+}
 function renderAvatar() {
   const me = state.me?.user || {};
   const name = (me.email || '').split('@')[0].replace(/[._-]+/g, ' ');
-  els.avatar.textContent = els.userAvatar.textContent = initials(name);
+  for (const el of [els.avatar, els.userAvatar]) paintAvatar(el, me.id, initials(name));
   els.userName.textContent = name.replace(/(^|\s)\S/g, c => c.toUpperCase()) || 'Conta';
   els.userRole.textContent = ROLES[me.role] || 'Perfil por definir';
 }
@@ -218,7 +225,7 @@ function openAccount() {
   const themeBtn = (value, label, iconName) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(pref === value), onclick: () => { setTheme(value); renderThemeButton(); } },
     h('span', { html: icon(iconName, 20), style: { display: 'contents' } }), label, pref === value ? h('span', { html: icon('check', 18, 2.4), style: { marginLeft: 'auto', color: 'var(--primary)', display: 'flex' } }) : null);
   popover(els.avatar, [
-    h('div', { class: 'popover-head' }, h('span', { class: 'avatar lg', text: els.avatar.textContent }),
+    h('div', { class: 'popover-head' }, paintAvatar(h('span', { class: 'avatar lg' }), me.id, els.avatar.textContent),
       h('div', {}, h('strong', { text: me.email || 'Sem sessão' }), h('small', { text: ROLES[me.role] || 'Perfil por definir' }))),
     h('hr'),
     themeBtn('system', 'Tema automático', 'layout'), themeBtn('light', 'Tema claro', 'sun'), themeBtn('dark', 'Tema escuro', 'moon'),
