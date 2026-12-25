@@ -1,18 +1,18 @@
-// Painel principal: resumo do dia, faturação, equipa de hoje e módulos.
-// Só consulta dados já presentes no dispositivo: não grava nem faz pedidos novos ao servidor.
-import { h } from '../core/dom.js';
+// Painel principal: faturação do período, vendedores, equipa de hoje e módulos.
+import { h, options } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
 import { CATEGORIES } from '../domain/catalog.js';
 import { state, storesView, canAccess, approvedLeaveOn, syncNow } from '../core/store.js';
 import { setHeader, pageEl, modulesIn, isLocked } from '../ui/shell.js';
 import { CONFIG } from '../config.js';
 import { searchBox } from '../ui/widgets.js';
-import { MONTHS, MONTHS_SHORT, WEEKDAYS, normalize, money, today, cellDate, daysIn, initials, ptDate } from '../core/format.js';
-import { revenueForDay, getSlot, slotSettings, slotHoursOn, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, STORE_CLOSED } from '../domain/logic.js';
+import { MONTHS, WEEKDAYS, normalize, money, monthKey, today, cellDate, daysIn, initials, ptDate } from '../core/format.js';
+import { revenueForDay, getSlot, slotSettings, slotHoursOn, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, STORE_CLOSED, salesByStore, staffRanking, refreshStaffRevenue } from '../domain/logic.js';
 import { hasSlots, enabledTurns, isEventStore, orderedCities } from '../domain/stores.js';
-import { segmented } from './common.js';
+import { segmented, defaultPeriod } from './common.js';
 
 let filter = 'all', query = '', area = '';
+const view = { mode: 'month', year: null, month: null };
 
 const euros = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
 const eur0 = v => euros.format(v);
@@ -51,73 +51,66 @@ function teamOn(store, y, m, d) {
 
 export function render() {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth() + 1, d = now.getDate(), iso = today();
-  const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+  if (!view.year) Object.assign(view, defaultPeriod());
   setHeader({ title: 'Painel principal', compact: true });
   const stores = storesView();
   const team = new Map(stores.map(s => [s.id, teamOn(s, y, m, d)]));
-  const monthOf = (yy, mm, until) => new Map(stores.map(s => [s.id, Array.from({ length: until }, (_, i) => revenueForDay(s.id, cellDate(yy, mm, i + 1)))]));
-  const cur = monthOf(y, m, d), prev = CONFIG.years.includes(py) ? monthOf(py, pm, daysIn(py, pm)) : null;
-  const perDay = (map, n) => Array.from({ length: n }, (_, i) => sum([...map.values()].map(v => v[i])));
-  const A = perDay(cur, d), B = prev ? perDay(prev, daysIn(py, pm)) : [];
-  const total = sum(A), revenueToday = A[d - 1], done = sum(A.slice(0, d - 1)), before = sum(B.slice(0, d - 1));
+  const cur = new Map(stores.map(s => [s.id, Array.from({ length: d }, (_, i) => revenueForDay(s.id, cellDate(y, m, i + 1)))]));
   const working = new Set([...team.values()].flatMap(t => t.people.map(p => p.id))).size;
-  const open = sum([...team.values()].map(t => t.open));
-  const lastWeek = new Date(y, m - 1, d - 7);
-  const lastWeekTotal = sum(stores.map(s => revenueForDay(s.id, cellDate(lastWeek.getFullYear(), lastWeek.getMonth() + 1, lastWeek.getDate()))));
+  const salesIn = (period, annual) => eur0(sum(salesByStore(period, annual).map(r => r.total)));
 
-  const kpi = (iconName, tone, label, value, ...sub) => h('div', { class: 'nk tone-' + tone }, h('span', { class: 'nk-t' }, h('i', { html: icon(iconName, 17) }), label), h('strong', { text: value }), h('small', {}, ...sub));
-  const change = done && before ? 100 * (done / before - 1) : null;
+  const kpi = (iconName, tone, label, value, sub) => h('div', { class: 'nk tone-' + tone }, h('span', { class: 'nk-t' }, h('i', { html: icon(iconName, 17) }), label), h('strong', { text: value }), h('small', { text: sub }));
   const summary = box('Resumo geral', `${WEEKDAYS[now.getDay()]}, ${d} de ${MONTHS[m - 1]}`,
     h('button', { class: 'btn btn-sm', type: 'button', 'aria-label': 'Atualizar', html: icon('sync', 15, 2) + '<span>Atualizar</span>', onclick: syncNow }), 'nk-box',
     h('div', { class: 'nks' },
-      kpi('receipt', 'blue', 'Faturação do mês', eur0(total), change === null ? MONTHS[m - 1]
-        : h('span', { class: 'delta ' + (change >= 0 ? 'up' : 'down'), title: `Dias 1 a ${d - 1}, comparados com os mesmos dias de ${MONTHS[pm - 1]}` }, h('i', { html: icon('trending', 13, 2.2) }), (change >= 0 ? '+' : '−') + Math.abs(change).toFixed(1).replace('.', ',') + '%'), change === null ? '' : ' vs. ' + MONTHS[pm - 1].toLowerCase()),
-      kpi('euro', 'green', 'Faturação de hoje', eur0(revenueToday), 'há uma semana: ' + eur0(lastWeekTotal)),
-      kpi('users', 'amber', 'A trabalhar hoje', String(working), `de ${state.employees.length} colaboradores`),
-      kpi('clock', 'rose', 'Turnos por atribuir', String(open), 'nas escalas de hoje')));
-
-  const best = total ? A.indexOf(Math.max(...A)) : -1;
-  const sales = box('Faturação diária', 'todas as lojas', link('Ver faturação', '#/modulo/faturacao-lojas'), 'sales',
-    h('div', { class: 'tabs' },
-      h('div', { class: 'on' }, h('small', { text: 'Total do mês' }), h('b', { text: eur0(total) })),
-      h('div', {}, h('small', { text: 'Média por dia' }), h('b', { text: d > 1 ? eur0(done / (d - 1)) : '—' })),
-      h('div', {}, h('small', { text: 'Melhor dia' }), h('b', { text: best < 0 ? '—' : `${best + 1} ${MONTHS_SHORT[m - 1]} · ${eur0(A[best])}` }))),
-    h('div', { class: 'leg' }, h('span', { class: 'l1', text: MONTHS[m - 1] }), prev ? h('span', { class: 'l2', text: MONTHS[pm - 1] }) : null),
-    chart(A, B, MONTHS[m - 1], MONTHS[pm - 1]));
+      kpi('receipt', 'blue', 'Faturação do mês', salesIn(monthKey(view.year, view.month), false), MONTHS[view.month - 1] + ' ' + view.year),
+      kpi('euro', 'green', 'Faturação do ano', salesIn(String(view.year), true), 'Ano ' + view.year),
+      kpi('users', 'amber', 'A trabalhar hoje', String(working), `de ${state.employees.length} colaboradores`)));
 
   pageEl().replaceChildren(h('div', { class: 'nx-grid' },
-    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sales, nextMonth(stores, y, m)), storesToday(stores, team, cur, d), modules()),
+    h('div', { class: 'nx-main' }, periodBar(), summary, h('div', { class: 'nx-two' }, sellers(), nextMonth(stores, y, m)), storesToday(stores, team, cur, d), modules()),
     side(stores, team, iso)));
 }
 
-// Gráfico de linhas: mês atual contra o mês anterior, com valores ao passar o rato ou o dedo.
-function chart(A, B, nameA, nameB) {
-  const N = 31, W = 640, H = 318, L = 50, R = 8, T = 10, F = 26;
-  const top = Math.max(100, ...A, ...B), step = [1, 2, 2.5, 5, 10].map(k => k * 10 ** Math.floor(Math.log10(top / 4))).find(s => s * 4 >= top), max = step * 4;
-  const X = i => L + (W - L - R) * i / (N - 1), Y = v => T + (H - T - F) * (1 - v / max);
-  const path = a => a.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
-  const label = v => v >= 1000 ? String(v / 1000).replace('.', ',') + ' mil' : String(v);
-  const grid = [0, 1, 2, 3, 4].map(i => `<line x1="${L}" x2="${W - R}" y1="${Y(step * i)}" y2="${Y(step * i)}" class="gl"/><text x="${L - 10}" y="${Y(step * i) + 4}" text-anchor="end">${label(step * i)}</text>`).join('')
-    + [1, 5, 10, 15, 20, 25, 31].map(i => `<text x="${X(i - 1)}" y="${H - 6}" text-anchor="middle">${i}</text>`).join('');
-  // O dia de hoje ainda está a decorrer: a linha termina no último dia completo.
-  const full = A.length > 1 ? A.slice(0, -1) : A;
-  const tip = h('div', { class: 'chart-tip', hidden: true });
-  const el = h('div', { class: 'chart', role: 'img', 'aria-label': `Faturação diária de ${nameA}${B.length ? ' comparada com ' + nameB : ''}`,
-    html: `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${grid}<path d="${path(full)}L${X(full.length - 1)} ${Y(0)}L${X(0)} ${Y(0)}Z" class="ar"/><path d="${path(B)}" class="pv"/><path d="${path(full)}" class="cu"/><line y1="${T}" y2="${Y(0)}" class="hl" visibility="hidden"/></svg>` });
-  el.append(tip);
-  const line = el.querySelector('.hl');
-  const show = e => {
-    const r = el.getBoundingClientRect(), i = Math.max(0, Math.min(N - 1, Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (N - 1))));
-    line.setAttribute('x1', X(i)); line.setAttribute('x2', X(i)); line.setAttribute('visibility', 'visible');
-    tip.replaceChildren(h('b', { text: 'Dia ' + (i + 1) }), ...[[nameA, A[i]], [nameB, B[i]]].filter(([, v]) => v !== undefined).map(([n, v]) => h('div', { text: `${n}: ${eur0(v)}` })));
-    tip.hidden = false;
-    const x = X(i) / W * r.width;
-    tip.style.left = (x > r.width / 2 ? x - tip.offsetWidth - 10 : x + 10) + 'px';
+// Separador do topo: acumulado do mês ou do ano, e o período a consultar.
+function periodBar() {
+  const pick = (label, items, key) => {
+    const s = options(h('select', { class: 'select', 'aria-label': label }), items, String(view[key]));
+    s.addEventListener('change', () => { view[key] = Number(s.value); render(); });
+    return s;
   };
-  el.addEventListener('pointermove', show);
-  el.addEventListener('pointerdown', show);
-  el.addEventListener('pointerleave', () => { tip.hidden = true; line.setAttribute('visibility', 'hidden'); });
-  return el;
+  return h('div', { class: 'period-bar' },
+    segmented([['month', 'Mês'], ['year', 'Ano']], view.mode, v => { view.mode = v; render(); }, 'Acumulado'),
+    view.mode === 'month' ? pick('Mês', MONTHS.map((n, i) => [String(i + 1), n]), 'month') : null,
+    pick('Ano', CONFIG.years.map(v => [String(v), String(v)]), 'year'));
+}
+
+// Top 10 e Bottom 10 dos vendedores. O faturado de cada pessoa vem dos Vencimentos:
+// só o vê quem já tem acesso a esse módulo, e só fica em memória.
+function sellers() {
+  const month = view.mode === 'month', body = h('div');
+  const allowed = state.me?.modules?.['vencimentos-colaboradores'] === true;
+  const note = text => body.replaceChildren(h('div', { class: 'nx-empty', text }));
+  const list = (title, rows, max, from) => h('div', {}, h('h4', { text: title }), h('ol', {}, rows.map((r, i) => h('li', {},
+    h('a', { href: '#/modulo/vencimentos-colaboradores/pessoa/' + encodeURIComponent(r.id) }, h('i', { text: String(from(i)) }), h('span', { text: r.name }), h('b', { text: money(r.amount) }),
+      h('em', { style: { width: Math.max(2, 100 * r.amount / max) + '%' } }))))));
+  const draw = () => {
+    const all = staffRanking(view.year, month ? view.month : 0);
+    if (!all.length) return note(`Ainda não há faturado registado nos Vencimentos ${month ? 'neste mês' : 'neste ano'}.`);
+    body.replaceChildren(h('div', { class: 'rank' },
+      list('Top 10 vendedores', all.slice(0, 10), all[0].amount, i => i + 1),
+      list('Bottom 10 vendedores', all.slice(-10).reverse(), all[0].amount, i => all.length - i)));
+  };
+  if (!allowed) note('Reservado a quem tem acesso aos Vencimentos Colaboradores.');
+  else {
+    if (state.rhLoadedAt) draw(); else note('A obter os Vencimentos…');
+    const waiting = !state.rhLoadedAt;
+    refreshStaffRevenue().then(() => {
+      if (!waiting || !body.isConnected) return;
+      if (state.rhLoadedAt) draw(); else note('Não foi possível obter os Vencimentos. Verifica a ligação à internet e toca em «Início» para tentar de novo.');
+    });
+  }
+  return box('Vendedores', 'faturado em ' + (month ? MONTHS[view.month - 1] + ' ' : '') + view.year, allowed ? link('Ver todos', '#/modulo/vencimentos-totais') : null, 'sellers', body);
 }
 
 // Horários do mês seguinte: lojas completas e lojas onde ainda faltam turnos.

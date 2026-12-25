@@ -331,12 +331,12 @@ export function payrollCalculate(emp, doc, y, m) {
 // O valor faturado por cada colaborador num dia (Vencimentos) é somado na loja onde trabalhou
 // nesse dia (lida dos horários). Valores automáticos ficam marcados { value, auto: true };
 // a Faturação Lojas é só de consulta, por isso a soma substitui qualquer valor antigo.
-export function staffBilledFor(y, m) {
-  const ym = monthKey(y, m), totals = new Map();
+function staffBilledRows(y, m) {
+  const ym = monthKey(y, m), rows = [];
   for (const doc of state.rh.salarios) {
     if (doc?.month !== ym || !doc.billed || typeof doc.billed !== 'object') continue;
     const emp = state.employees.find(e => e.id === doc.employeeId);
-    if (!emp) continue;
+    if (!emp || !Object.values(doc.billed).some(v => Number(v) > 0)) continue;
     const plan = personScheduleEntries(emp, y, m);
     for (const [day, raw] of Object.entries(doc.billed)) {
       const n = Number(raw), d = Number(day);
@@ -345,11 +345,23 @@ export function staffBilledFor(y, m) {
       if (!entry?.storeId) continue;
       // Férias aprovadas: nos Vencimentos esse dia também não conta como trabalhado.
       if (approvedLeaveOn(emp.id, cellDate(y, m, d))) continue;
-      const key = revenueKey(entry.storeId, cellDate(y, m, d));
-      totals.set(key, Math.round(((totals.get(key) || 0) + n) * 100) / 100);
+      rows.push({ emp, key: revenueKey(entry.storeId, cellDate(y, m, d)), amount: n });
     }
   }
+  return rows;
+}
+const addCents = (map, key, n) => map.set(key, Math.round(((map.get(key) || 0) + n) * 100) / 100);
+export function staffBilledFor(y, m) {
+  const totals = new Map();
+  for (const r of staffBilledRows(y, m)) addCents(totals, r.key, r.amount);
   return totals;
+}
+// Faturado acumulado por vendedor num mês ou no ano inteiro (month = 0), do maior para o menor.
+// É a mesma conta da Faturação Lojas; quem não tem faturado no período não entra.
+export function staffRanking(y, month) {
+  const totals = new Map();
+  for (const m of month ? [month] : Array.from({ length: 12 }, (_, i) => i + 1)) for (const r of staffBilledRows(y, m)) addCents(totals, r.emp, r.amount);
+  return Array.from(totals, ([emp, amount]) => ({ id: emp.id, name: emp.name, amount })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'pt'));
 }
 export const isAutoRevenue = v => Boolean(v && typeof v === 'object' && v.auto);
 export function syncStaffRevenue(y, m) {
