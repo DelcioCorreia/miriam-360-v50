@@ -1,5 +1,5 @@
 // Painel principal: faturação do período, vendedores, equipa de hoje e módulos.
-import { h, options } from '../core/dom.js';
+import { h } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
 import { CATEGORIES } from '../domain/catalog.js';
 import { state, storesView, canAccess, approvedLeaveOn, syncNow } from '../core/store.js';
@@ -12,7 +12,7 @@ import { hasSlots, enabledTurns, isEventStore, orderedCities } from '../domain/s
 import { segmented, defaultPeriod } from './common.js';
 
 let filter = 'all', query = '', area = '';
-const view = { mode: 'month', year: null, month: null };
+let ranking = 'month';
 
 const euros = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
 const eur0 = v => euros.format(v);
@@ -51,7 +51,7 @@ function teamOn(store, y, m, d) {
 
 export function render() {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth() + 1, d = now.getDate(), iso = today();
-  if (!view.year) Object.assign(view, defaultPeriod());
+  const period = defaultPeriod();
   setHeader({ title: 'Painel principal', compact: true });
   const stores = storesView();
   const team = new Map(stores.map(s => [s.id, teamOn(s, y, m, d)]));
@@ -63,40 +63,28 @@ export function render() {
   const summary = box('Resumo geral', `${WEEKDAYS[now.getDay()]}, ${d} de ${MONTHS[m - 1]}`,
     h('button', { class: 'btn btn-sm', type: 'button', 'aria-label': 'Atualizar', html: icon('sync', 15, 2) + '<span>Atualizar</span>', onclick: syncNow }), 'nk-box',
     h('div', { class: 'nks' },
-      kpi('receipt', 'blue', 'Faturação do mês', salesIn(monthKey(view.year, view.month), false), MONTHS[view.month - 1] + ' ' + view.year),
-      kpi('euro', 'green', 'Faturação do ano', salesIn(String(view.year), true), 'Ano ' + view.year),
+      kpi('receipt', 'blue', 'Faturação do mês', salesIn(monthKey(period.year, period.month), false), MONTHS[period.month - 1] + ' ' + period.year),
+      kpi('euro', 'green', 'Faturação do ano', salesIn(String(period.year), true), 'Ano ' + period.year),
       kpi('users', 'amber', 'A trabalhar hoje', String(working), `de ${state.employees.length} colaboradores`)));
 
   pageEl().replaceChildren(h('div', { class: 'nx-grid' },
-    h('div', { class: 'nx-main' }, periodBar(), summary, h('div', { class: 'nx-two' }, sellers(), nextMonth(stores, y, m)), storesToday(stores, team, cur, d), modules()),
+    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sellers(period), nextMonth(stores, y, m)), storesToday(stores, team, cur, d), modules()),
     side(stores, team, iso)));
-}
-
-// Separador do topo: acumulado do mês ou do ano, e o período a consultar.
-function periodBar() {
-  const pick = (label, items, key) => {
-    const s = options(h('select', { class: 'select', 'aria-label': label }), items, String(view[key]));
-    s.addEventListener('change', () => { view[key] = Number(s.value); render(); });
-    return s;
-  };
-  return h('div', { class: 'period-bar' },
-    segmented([['month', 'Mês'], ['year', 'Ano']], view.mode, v => { view.mode = v; render(); }, 'Acumulado'),
-    view.mode === 'month' ? pick('Mês', MONTHS.map((n, i) => [String(i + 1), n]), 'month') : null,
-    pick('Ano', CONFIG.years.map(v => [String(v), String(v)]), 'year'));
 }
 
 // Top 10 e Bottom 10 dos vendedores. O faturado de cada pessoa vem dos Vencimentos:
 // só o vê quem já tem acesso a esse módulo, e só fica em memória.
-function sellers() {
-  const month = view.mode === 'month', body = h('div');
+function sellers({ year, month }) {
+  const body = h('div'), tabs = h('span');
   const allowed = state.me?.modules?.['vencimentos-colaboradores'] === true;
   const note = text => body.replaceChildren(h('div', { class: 'nx-empty', text }));
   const list = (title, rows, max, from) => h('div', {}, h('h4', { text: title }), h('ol', {}, rows.map((r, i) => h('li', {},
     h('a', { href: '#/modulo/vencimentos-colaboradores/pessoa/' + encodeURIComponent(r.id) }, h('i', { text: String(from(i)) }), h('span', { text: r.name }), h('b', { text: money(r.amount) }),
       h('em', { style: { width: Math.max(2, 100 * r.amount / max) + '%' } }))))));
   const draw = () => {
-    const all = staffRanking(view.year, month ? view.month : 0);
-    if (!all.length) return note(`Ainda não há faturado registado nos Vencimentos ${month ? 'neste mês' : 'neste ano'}.`);
+    const annual = ranking === 'year', all = staffRanking(year, annual ? 0 : month);
+    tabs.replaceChildren(segmented([['month', 'Mês'], ['year', 'Ano']], ranking, v => { ranking = v; draw(); }, 'Acumulado do mês ou do ano'));
+    if (!all.length) return note(`Ainda não há faturado registado nos Vencimentos em ${annual ? year : MONTHS[month - 1] + ' ' + year}.`);
     body.replaceChildren(h('div', { class: 'rank' },
       list('Top 10 vendedores', all.slice(0, 10), all[0].amount, i => i + 1),
       list('Bottom 10 vendedores', all.slice(-10).reverse(), all[0].amount, i => all.length - i)));
@@ -110,7 +98,7 @@ function sellers() {
       if (state.rhLoadedAt) draw(); else note('Não foi possível obter os Vencimentos. Verifica a ligação à internet e toca em «Início» para tentar de novo.');
     });
   }
-  return box('Vendedores', 'faturado em ' + (month ? MONTHS[view.month - 1] + ' ' : '') + view.year, allowed ? link('Ver todos', '#/modulo/vencimentos-totais') : null, 'sellers', body);
+  return box('Vendedores', 'valor faturado', tabs, 'sellers', body);
 }
 
 // Horários do mês seguinte: lojas completas e lojas onde ainda faltam turnos.
