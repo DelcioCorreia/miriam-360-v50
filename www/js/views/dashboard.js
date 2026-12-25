@@ -2,16 +2,17 @@
 import { h } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
 import { CATEGORIES } from '../domain/catalog.js';
-import { state, storesView, canAccess, approvedLeaveOn, syncNow } from '../core/store.js';
+import { state, storesView, employeesSorted, canAccess, approvedLeaveOn, syncNow } from '../core/store.js';
 import { setHeader, pageEl, modulesIn, isLocked } from '../ui/shell.js';
 import { CONFIG } from '../config.js';
 import { searchBox } from '../ui/widgets.js';
 import { MONTHS, WEEKDAYS, normalize, money, monthKey, today, cellDate, daysIn, initials, ptDate } from '../core/format.js';
-import { revenueForDay, getSlot, slotSettings, slotHoursOn, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, STORE_CLOSED, salesByStore, staffRanking, refreshStaffRevenue } from '../domain/logic.js';
-import { hasSlots, enabledTurns, isEventStore, orderedCities } from '../domain/stores.js';
+import { getSlot, slotSettings, slotHoursOn, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, STORE_CLOSED, personDayStatus, salesByStore, staffRanking, refreshStaffRevenue } from '../domain/logic.js';
+import { hasSlots, enabledTurns, isEventStore } from '../domain/stores.js';
 import { segmented, defaultPeriod } from './common.js';
 
-let filter = 'all', query = '', area = '';
+let filter = 'all', query = '';
+const staffView = { day: 0, tab: 'work' };
 let ranking = 'month';
 
 const euros = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
@@ -25,28 +26,30 @@ function box(title, sub, end, cls, ...content) {
     h('div', { class: 'nx-in' }, ...content));
 }
 
-// Quem trabalha hoje em cada loja (mesmas regras do Resumo de Horários).
+// Quem trabalha em cada loja num dia, lido dos horários. Quem tem férias aprovadas nesse dia não conta.
 function teamOn(store, y, m, d) {
   const date = cellDate(y, m, d), people = [];
-  let open = 0, closed = 0;
+  let closed = false;
+  const add = (ref, hours) => {
+    const emp = state.employees.find(e => e.id === ref || normalize(e.name) === normalize(ref)), id = emp?.id || ref;
+    if (!approvedLeaveOn(id, date) && !people.some(p => p.id === id && p.start === hours?.start)) people.push({ id, name: emp?.name || employeeName(ref), start: hours?.start || '', end: hours?.end || '' });
+  };
   if (isEventStore(store)) {
     const data = eventDayData(store.id, y, m, d);
-    for (const id of data.employeeIds) people.push({ id, name: employeeName(id), ...eventShiftHours(store.id, y, m, data.employeeShifts[id] || '') });
+    for (const id of data.employeeIds) add(id, eventShiftHours(store.id, y, m, data.employeeShifts[id] || ''));
   } else if (hasSlots(store.id)) {
     const settings = slotSettings(store.id, y, m);
     for (const t of enabledTurns(store.id)) {
       const id = getSlot(store.id, y, m, d, t);
-      if (id === STORE_CLOSED) closed++;
-      else if (!id) open++;
-      else { const s = slotHoursOn(store.id, y, m, d, t, settings); people.push({ id, name: employeeName(id), start: s.start, end: s.end }); }
+      if (id === STORE_CLOSED) closed = true;
+      else if (id) add(id, slotHoursOn(store.id, y, m, d, t, settings));
     }
   } else for (const emp of employeesInMonth(store.id, y, m)) {
     const e = getShift(store.id, emp.id, date, 'plan');
-    if (e?.type === 'Loja Encerrada') closed++;
-    else if (e?.type === 'Trabalho' && !approvedLeaveOn(emp.id, date)) people.push({ id: emp.id, name: emp.name, start: e.start, end: e.end });
+    if (e?.type === 'Loja Encerrada') closed = true;
+    else if (e?.type === 'Trabalho') add(emp.id, e);
   }
-  // «Por atribuir» só conta lojas que já têm escala neste dia.
-  return { people, closed, open: people.length || closed ? open : 0 };
+  return { people, closed };
 }
 
 export function render() {
@@ -55,7 +58,6 @@ export function render() {
   setHeader({ title: 'Painel principal', compact: true });
   const stores = storesView();
   const team = new Map(stores.map(s => [s.id, teamOn(s, y, m, d)]));
-  const cur = new Map(stores.map(s => [s.id, Array.from({ length: d }, (_, i) => revenueForDay(s.id, cellDate(y, m, i + 1)))]));
   const working = new Set([...team.values()].flatMap(t => t.people.map(p => p.id))).size;
   const salesIn = (period, annual) => eur0(sum(salesByStore(period, annual).map(r => r.total)));
 
@@ -68,7 +70,7 @@ export function render() {
       kpi('users', 'amber', 'A trabalhar hoje', String(working), `de ${state.employees.length} colaboradores`)));
 
   pageEl().replaceChildren(h('div', { class: 'nx-grid' },
-    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sellers(period), nextMonth(stores, y, m)), storesToday(stores, team, cur, d), modules()),
+    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sellers(period), nextMonth(stores, y, m)), staff(stores, now), modules()),
     side(stores, team, iso)));
 }
 
@@ -133,26 +135,35 @@ function nextMonth(stores, y, m) {
     ...group('Faltam', missing), ...group('Completos', complete));
 }
 
-function storesToday(stores, team, cur, d) {
-  const active = stores.filter(s => { const t = team.get(s.id); return t.people.length || t.closed || sum(cur.get(s.id)); });
-  const cities = orderedCities(active);
-  if (area && !cities.includes(area)) area = '';
-  const body = h('tbody'), tabs = h('span', { class: 'segwrap' });
+// Equipa de hoje, amanhã ou depois de amanhã: quem trabalha (por loja) e quem está de folga.
+function staff(stores, now) {
+  const body = h('div'), days = h('span'), tabs = h('div', { class: 'staff-tabs' }), when = h('small');
   const draw = () => {
-    tabs.replaceChildren(segmented([['', 'Todas'], ...cities.map(c => [c, c])], area, v => { area = v; draw(); }, 'Zona'), link('Ver todas', '#/modulo/resumo-horarios'));
-    body.replaceChildren(...active.filter(s => !area || s.city === area).map(s => {
-      const t = team.get(s.id), [cls, label] = t.people.length ? ['ok', 'Aberta'] : t.closed ? ['danger', 'Encerrada'] : ['', 'Sem escala'];
-      return h('tr', {},
-        h('td', {}, h('a', { href: `#/modulo/horario-lojas/loja/${encodeURIComponent(s.id)}`, title: 'Abrir no Horário Lojas' }, h('b', { text: s.name })), h('small', { text: s.city })),
-        h('td', {}, h('div', { class: 'faces' }, t.people.map(p => h('span', { class: 'face', title: p.name, text: initials(p.name) })), h('span', { class: 'nm', text: t.people.map(p => p.name.split(' ')[0]).join(', ') || '—' }))),
-        h('td', {}, h('span', { class: 'badge ' + cls, text: label })),
-        h('td', { class: 'money', text: money(cur.get(s.id)[d - 1]) }),
-        h('td', { class: 'money hm' }, h('b', { text: money(sum(cur.get(s.id))) })));
-    }));
-    if (!active.length) body.replaceChildren(h('tr', {}, h('td', { colspan: '5', class: 'muted', text: 'Ainda não há escalas nem faturação neste mês.' })));
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + staffView.day), y = at.getFullYear(), m = at.getMonth() + 1, d = at.getDate(), date = cellDate(y, m, d);
+    const teams = stores.map(s => ({ store: s, ...teamOn(s, y, m, d) }));
+    const busy = new Set(teams.flatMap(t => t.people.map(p => p.id)));
+    const planned = busy.size > 0 || teams.some(t => t.closed);
+    const off = planned ? employeesSorted().filter(e => !busy.has(e.id)) : [];
+    when.textContent = `${WEEKDAYS[at.getDay()]}, ${d} de ${MONTHS[m - 1]}`;
+    days.replaceChildren(segmented([[0, 'Hoje'], [1, 'Amanhã'], [2, 'Depois de amanhã']], staffView.day, v => { staffView.day = v; draw(); }, 'Dia'));
+    tabs.replaceChildren(segmented([['work', `A trabalhar (${busy.size})`], ['off', `De folga (${off.length})`]], staffView.tab, v => { staffView.tab = v; draw(); }, 'Equipa'));
+    const person = (p, end, cls) => h('div', { class: 'prow' }, h('span', { class: 'face', text: initials(p.name) }), h('div', {}, h('b', { text: p.name })), h('em', { class: cls || null, text: end }));
+    const none = text => body.replaceChildren(h('div', { class: 'nx-empty', text }));
+    if (!planned) return none('Ainda não há horários marcados para este dia.');
+    if (staffView.tab === 'work') {
+      if (!busy.size) return none('Ninguém está marcado para trabalhar neste dia.');
+      return body.replaceChildren(h('div', { class: 'staff-grid' }, teams.filter(t => t.people.length).map(t => h('section', {},
+        h('a', { class: 'staff-store', href: `#/modulo/horario-lojas/loja/${encodeURIComponent(t.store.id)}/${y}/${m}`, text: t.store.name }),
+        t.people.map(p => person(p, p.start && p.end ? p.start + '–' + p.end : ''))))));
+    }
+    if (!off.length) return none('Ninguém está de folga neste dia.');
+    // Mostra o motivo marcado no Horário ao Colaborador (férias, baixa, falta…); sem motivo, é folga.
+    body.replaceChildren(h('div', { class: 'staff-grid' }, off.map(e => { const why = personDayStatus(e.id, date); return person(e, why, why === 'Folga' ? '' : why === 'Férias' ? 'gd' : 'wn'); })));
   };
   draw();
-  return box('Lojas hoje', '', tabs, 'tbl', h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Loja', 'Equipa', 'Estado', 'Hoje', 'Mês'].map((t, i) => h('th', { class: i === 4 ? 'money hm' : i === 3 ? 'money' : null, text: t })))), body));
+  const card = box('Equipa', '', days, 'staff', tabs, body);
+  card.querySelector('header b').after(when);
+  return card;
 }
 
 function side(stores, team, iso) {
