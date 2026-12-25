@@ -57,8 +57,7 @@ export function render() {
   const period = defaultPeriod();
   setHeader({ title: 'Painel principal', compact: true });
   const stores = storesView();
-  const team = new Map(stores.map(s => [s.id, teamOn(s, y, m, d)]));
-  const working = new Set([...team.values()].flatMap(t => t.people.map(p => p.id))).size;
+  const working = new Set(stores.flatMap(s => teamOn(s, y, m, d).people.map(p => p.id))).size;
   const salesIn = (period, annual) => eur0(sum(salesByStore(period, annual).map(r => r.total)));
 
   const kpi = (iconName, tone, label, value, sub) => h('div', { class: 'nk tone-' + tone }, h('span', { class: 'nk-t' }, h('i', { html: icon(iconName, 17) }), label), h('strong', { text: value }), h('small', { text: sub }));
@@ -71,7 +70,7 @@ export function render() {
 
   pageEl().replaceChildren(h('div', { class: 'nx-grid' },
     h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sellers(period), nextMonth(stores, y, m)), staff(stores, now), modules()),
-    side(stores, team, iso)));
+    side(iso)));
 }
 
 // Top 10 e Bottom 10 dos vendedores. O faturado de cada pessoa vem dos Vencimentos:
@@ -166,12 +165,11 @@ function staff(stores, now) {
   return card;
 }
 
-function side(stores, team, iso) {
+function side(iso) {
   const row = (name, sub, end, cls = '') => h('div', { class: 'prow' }, h('span', { class: 'face', text: initials(name) }), h('div', {}, h('b', { text: name }), h('small', { text: sub })), h('em', { class: cls, text: end }));
   const none = text => h('div', { class: 'nx-empty', text });
   const short = date => ptDate(date).slice(0, 5);
-  const work = stores.flatMap(s => team.get(s.id).people.map(p => row(p.name, s.name, p.start && p.end ? p.start + '–' + p.end : '')));
-  const cards = [box('A trabalhar hoje', '', link('Ver todos', '#/modulo/resumo-horarios'), 'pl', ...(work.length ? work.slice(0, 6) : [none('Sem escala para hoje.')]))];
+  const cards = [];
   // Férias já aprovadas: a mesma lista que os horários usam para bloquear turnos.
   const leave = state.leave.filter(r => r.end >= iso && state.employees.some(e => e.id === r.employeeId)).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 4);
   cards.push(box('Próximas férias', '', canAccess('mapa-ferias') ? link('Abrir mapa', '#/modulo/mapa-ferias') : null, 'pl', ...(leave.length ? leave.map(r => row(employeeName(r.employeeId), `${short(r.start)} a ${short(r.end)}`, r.start <= iso ? 'A decorrer' : 'Aprovado', 'gd')) : [none('Sem férias aprovadas marcadas.')])));
@@ -181,7 +179,7 @@ function side(stores, team, iso) {
     cards.push(box('Pedidos por aprovar', '', link('Abrir', '#/modulo/pedidos-trocas-outros'), 'pl', ...(!state.rhLoadedAt ? [none('Abre os pedidos para os consultar.')]
       : pending.length ? pending.slice(0, 4).map(r => row(r.person || '—', r.kind || '', short(r.start))) : [none('Nenhum pedido pendente.')])));
   }
-  return h('aside', { class: 'nx-side', 'aria-label': 'Hoje' }, ...cards);
+  return h('aside', { class: 'nx-side', 'aria-label': 'Férias e pedidos' }, ...cards);
 }
 
 // Grelha de módulos, com pesquisa e filtros.
