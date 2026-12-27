@@ -6,8 +6,9 @@
 - Toda a interface, mensagens de erro, documentos PDF, CSV, comentários de código, mensagens de commit e comunicação com o utilizador devem ser em **Português de Portugal (pt-PT)** (ex.: *palavra-passe*, *faturação*, *utilizador*, *ecrã*, *ficheiro*, *iniciar sessão*, *cópia de segurança*).
 - Formatação: moeda em euros `pt-PT` (`1.234,56 €`), datas `DD/MM/AAAA` na UI/PDF e `AAAA-MM-DD` em chaves e base de dados, separador `;` com BOM UTF-8 nos ficheiros CSV.
 
-## 2. Arquitetura (Zero-Build Multiplataforma)
-- **Sem bundler nem transpiler**: `www/` corre diretamente em ES Modules nativos no browser (GitHub Pages), em Windows (Tauri 2 em `src-tauri/`) e em Android (Capacitor 7 + `android-overrides/`). Não introduzir frameworks pesados nem passos de build obrigatórios sem pedido explícito.
+## 2. Arquitetura (Zero-Build · Foco Chrome PWA)
+- **Plataforma principal**: **Web / PWA via GitHub Pages**, utilizada e instalada através do **Chrome em Windows e Android** (publicação automática via `.github/workflows/pages.yml`). Os wrappers nativos (`src-tauri/` e Capacitor/`android-overrides/`) mantêm-se apenas como opcionais (compilados sob pedido manual ou tags `v*` em `apps.yml`).
+- **Sem bundler nem transpiler**: `www/` corre diretamente em ES Modules nativos no browser. Não introduzir frameworks pesados nem passos de build obrigatórios sem pedido explícito.
 - **Separação de camadas em `www/`**:
   - `www/js/core/`: `api.js` (REST/Auth/RPC), `store.js` (estado + sync offline/online), `idb.js` (IndexedDB), `dom.js` (`h`, `esc`, `sheet`, `confirmSheet`, `popover`, `toast`, `activatable`), `format.js`.
   - `www/js/domain/`: `catalog.js` (módulos/perfis/esquemas RH), `stores.js` (lojas/turnos/dados legais), `logic.js` (regras de negócio), `documents.js` (HTML de documentos A4).

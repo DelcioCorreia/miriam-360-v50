@@ -1,11 +1,9 @@
-# Gera o instalador Windows (Tauri) e o APK Android (Capacitor).
-# • Em cada alteração no main: ficheiros disponíveis em Actions → execução → Artifacts.
-# • Ao criar uma etiqueta vX.Y.Z (ex.: v50.0.0): publicados também numa Release do GitHub.
+# Gera o instalador Windows (Tauri) e o APK Android (Capacitor) apenas sob pedido manual ou em tags vX.Y.Z.
+# A utilização principal da Miriam 360 é Web / PWA (Chrome em Windows e Android), publicada por pages.yml.
 name: Apps (Windows + Android)
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 

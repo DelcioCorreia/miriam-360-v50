@@ -44,18 +44,18 @@ Carregamento estrito em `www/index.html`:
 - `payslipDocument` — Folha de vencimento com valor por extenso `euroWords()` em pt-PT (A4 vertical `.sheet-a4.portrait.payslip`).
 - `revenueDocument` e `salesDocument` — Faturação mensal e relatórios consolidados (A4 horizontal `.sheet-a4`).
 
-### Pipeline multiplataforma (`www/js/ui/widgets.js` + `android-overrides/MainActivity.java`)
+### Pipeline Web / PWA (`www/js/ui/widgets.js`)
+O uso principal é **Chrome PWA em Windows e Android**:
 1. **Pré-visualização (`previewPdf`)**: abre `sheet({ wide: true })` e pré-gera o PDF em segundo plano (`350ms`) para que o toque em **WhatsApp** seja imediato.
 2. **Renderização para ficheiro PDF (`markupToPdf`)**:
    - Carrega `./vendor/html2canvas.min.js` e `./vendor/jspdf.umd.min.js` sob demanda.
-   - Tenta primeiro `foreignObjectRendering: true` com verificação `isBlank(canvas)` (evita sobreposição de texto em tablets Android); cai para o renderer clássico do `html2canvas` apenas se sair em branco.
+   - Tenta primeiro `foreignObjectRendering: true` com verificação `isBlank(canvas)` (evita sobreposição de texto em tablets/telemóveis Android); cai para o renderer clássico do `html2canvas` apenas se sair em branco.
 3. **Partilha WhatsApp (`shareWhatsApp`)**:
-   - **Android (Capacitor)**: chama `window.MiriamAndroid.shareWhatsApp(base64, fileName, title)` → grava em `cache/partilhas/`, cria URI via `FileProvider` e tenta `com.whatsapp`, `com.whatsapp.w4b` e depois `Intent.createChooser`.
-   - **Web móvel compatível**: `navigator.share({ files: [file] })`.
-   - **Desktop / fallback**: descarrega o PDF e abre `https://web.whatsapp.com/`.
+   - **Chrome Android (PWA)**: usa `navigator.canShare({ files: [file] })` → `navigator.share({ files: [file], title })`, abrindo a folha de partilha nativa diretamente para o WhatsApp.
+   - **Chrome Windows (PWA/Desktop)**: descarrega o PDF para Transferências e abre `https://web.whatsapp.com/`.
+   - *(Fallback legado Android nativo: `window.MiriamAndroid.shareWhatsApp`, se algum dia compilado com Capacitor).*
 4. **Impressão (`printMarkup`)**:
-   - **Android**: chama `window.MiriamAndroid.print` (horizontal) ou `printPortrait` (vertical).
-   - **Web / Windows Tauri**: aplica `body.printing` com `#print-root` e invoca `window.print()`.
+   - **Chrome Windows e Android**: aplica `body.printing` com `#print-root` e invoca `window.print()` (permite «Guardar como PDF» ou imprimir em A4).
 
 ### Verificação ao alterar PDFs
 - Confirmar que um mês de **31 dias** (ex.: Janeiro ou Agosto) continua a caber numa única folha A4 sem quebrar para página 2.

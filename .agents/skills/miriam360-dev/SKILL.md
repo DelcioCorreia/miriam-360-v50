@@ -65,10 +65,9 @@ node .agents/skills/miriam360-dev/scripts/check.mjs
 ```
 
 ### Publicação
-- **Web (GitHub Pages)**: automático em cada push para `main` que altere `www/**` (`.github/workflows/pages.yml`).
-- **Windows (Tauri NSIS/MSI) + Android (Capacitor APK)**: automático em cada push para `main` (`.github/workflows/apps.yml`).
-- **GitHub Release**: criar e enviar tag `vX.Y.Z` (`git tag v50.0.27 && git push origin v50.0.27`).
-- **Assinatura fixa Android**: enquanto o APK for compilado com `assembleDebug` sem keystore fixa (`ANDROID_KEYSTORE`), cada atualização exige desinstalar a versão anterior. Priorizar a adoção de assinatura fixa em `.github/workflows/apps.yml` antes de distribuir atualizações frequentes a telemóveis.
+- **Web / PWA (GitHub Pages — plataforma principal, Chrome Windows e Android)**: automático em cada push para `main` que altere `www/**` (`.github/workflows/pages.yml`).
+- **Verificação e Testes**: automático em cada push/PR (`.github/workflows/check.yml`).
+- **Apps nativas Windows + Android (opcional)**: corre apenas sob pedido manual (`workflow_dispatch`) ou ao criar tag `vX.Y.Z` (`.github/workflows/apps.yml`). Não é necessário configurar assinatura APK enquanto a utilização for exclusivamente PWA via Chrome.
 
 ## 5. Checklist final obrigatória
 
