@@ -1,6 +1,6 @@
 // Service worker: guarda a aplicação (não os dados) para funcionar offline.
 // Pedidos ao Supabase nunca passam pela cache.
-const VERSION = 'miriam360-v50.0.27';
+const VERSION = 'miriam360-v50.0.28';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/tema.css', './css/print.css', './fonts/inter.woff2',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
@@ -16,6 +16,9 @@ const SHELL = [
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));

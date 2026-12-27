@@ -132,7 +132,7 @@ function renderDetail(periodCard, emp, redraw) {
           if (busy) return;
           if (dirty && !await confirmSheet({ title: 'Recarregar da nuvem', message: 'Descartar os valores ainda não guardados e recuperar os valores atuais?', confirm: 'Recarregar', danger: true })) return;
           clearTimeout(saveTimer); draft = null; dirty = false;
-          await loadRh(); redraw(); say('Valores recarregados da nuvem.', 'ok');
+          await loadRh({ full: true }); redraw(); say('Valores recarregados da nuvem.', 'ok');
         } }))),
       h('div', { class: 'form-grid' },
         h('div', { class: 'field' }, h('label', { text: 'Vencimento / Dia' }), modeSel),

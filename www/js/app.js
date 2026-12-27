@@ -1,7 +1,7 @@
 // Miriam 360 · arranque e navegação.
-import { h, sheet, toast } from './core/dom.js';
+import { h, sheet, toast, button, iconButton } from './core/dom.js';
 import { isConfigured, getSession, onSessionChange } from './core/api.js';
-import { state, on, loadLocal, loadMe, seedDefaults, startSync, stopSync, syncNow, resolveConflicts } from './core/store.js';
+import { state, on, loadLocal, loadMe, seedDefaults, startSync, stopSync, syncNow, resolveConflicts, persist } from './core/store.js';
 import { applyTheme, mountShell, setRoute, setHeader, pageEl } from './ui/shell.js';
 import { renderLogin, renderPending, renderNotConfigured } from './views/login.js';
 import { MODULES, FORM_SCHEMA } from './domain/catalog.js';
@@ -142,8 +142,52 @@ onSessionChange(async session => {
   location.reload();
 });
 
+// ─── Atualizações automáticas da PWA (Chrome Windows e Android) ────────────
+let updateShown = false;
+function showUpdateBanner(reg) {
+  if (updateShown) return;
+  updateShown = true;
+  document.getElementById('update-banner')?.remove();
+  const reload = async () => {
+    await persist();
+    if (reg?.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    location.reload();
+  };
+  const banner = h('div', { id: 'update-banner', class: 'update-banner', role: 'status', 'aria-live': 'polite' },
+    h('div', { class: 'ub-text' },
+      h('strong', { text: 'Nova versão disponível' }),
+      h('span', { text: 'Atualiza para usar as melhorias mais recentes.' })),
+    h('div', { class: 'ub-actions' },
+      button('Atualizar agora', { kind: 'primary', small: true, icon: 'sync', onClick: reload }),
+      iconButton('close', 'Fechar aviso de atualização', () => banner.remove())));
+  document.body.append(banner);
+}
+
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__TAURI_INTERNALS__ && !window.Capacitor) {
-  navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let swReg = null;
+  let lastSwCheck = Date.now();
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) showUpdateBanner(swReg);
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    swReg = reg;
+    if (reg.waiting) showUpdateBanner(reg);
+    reg.addEventListener('updatefound', () => {
+      const worker = reg.installing;
+      if (!worker) return;
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdateBanner(reg);
+      });
+    });
+    const checkUpdate = () => {
+      if (!navigator.onLine || document.hidden || Date.now() - lastSwCheck < 300_000) return;
+      lastSwCheck = Date.now();
+      reg.update().catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', checkUpdate);
+    window.addEventListener('online', () => { lastSwCheck = 0; checkUpdate(); });
+  }).catch(() => undefined);
 }
 
 start();

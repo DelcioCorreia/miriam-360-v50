@@ -100,6 +100,21 @@ test('mock-server: RBAC, meta|photo-*, conflitos serverRevision, bloqueio de fé
 
     // 6. Operador bloqueado no backoffice
     assert.equal((await api('/rest/v1/rpc/miriam_admin_users', { token: opTok, body: {} })).status, 403);
+
+    // 7. Sincronização incremental de RH (p_since devolve apenas alterações novas)
+    const rhFull = await api('/rest/v1/rpc/miriam_pull', { token: adminTok, body: { p_scope: 'rh', p_since: 0, p_limit: 1000 } });
+    assert.equal(rhFull.status, 200);
+    assert.equal(rhFull.data.length, 1);
+    const lastSeq = rhFull.data[0].seq;
+    const rhDeltaEmpty = await api('/rest/v1/rpc/miriam_pull', { token: adminTok, body: { p_scope: 'rh', p_since: lastSeq, p_limit: 1000 } });
+    assert.equal(rhDeltaEmpty.data.length, 0);
+    await api('/rest/v1/rpc/miriam_push', {
+      token: adminTok,
+      body: { p_changes: [{ kind: 'pedidos', id: 'ped-1', value: { store: 'obidos-loja-2', person: 'Ana', kind: 'Troca de turno', start: '2027-02-15', status: 'Pendente' }, deleted: false, baseRevision: 0 }] }
+    });
+    const rhDeltaNew = await api('/rest/v1/rpc/miriam_pull', { token: adminTok, body: { p_scope: 'rh', p_since: lastSeq, p_limit: 1000 } });
+    assert.equal(rhDeltaNew.data.length, 1);
+    assert.equal(rhDeltaNew.data[0].id, 'ped-1');
   } finally {
     proc.kill();
   }

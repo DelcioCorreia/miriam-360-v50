@@ -109,3 +109,28 @@ test('documents: euroWords (pt-PT) e proteção XSS com esc()', async () => {
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   await store.clearLocal();
 });
+
+test('idb + store: migração automática v1→v2 e persistência granular por chave', async () => {
+  const { idb } = await import('../www/js/core/idb.js');
+  await store.clearLocal();
+  // Simula formato antigo v1 (arrays monolíticos guardados em kv)
+  await idb.set('owner', 'user-1');
+  await idb.set('server', [['employee|emp-old', { value: { name: 'João Antigo', role: 'Vendedor/a' }, revision: 2, deleted: false }]]);
+  await idb.set('pending', [['employee|emp-new', { value: { name: 'Maria Pendente', role: 'Gestora RH' }, deleted: false, baseRevision: 0 }]]);
+  await idb.set('cursor', 42);
+
+  await store.loadLocal('user-1');
+  assert.equal(store.state.employees.length, 2);
+  assert.equal(await idb.get('server'), undefined);
+  assert.equal(await idb.get('pending'), undefined);
+  assert.equal((await idb.entries('server')).length, 1);
+  assert.equal((await idb.entries('pending')).length, 1);
+
+  // Nova mutação persiste apenas a chave alterada
+  store.put('employee|emp-3', { name: 'Carlos Novo', role: 'Fiel de Armazém' });
+  await store.persist();
+  const pendingEntries = await idb.entries('pending');
+  assert.equal(pendingEntries.length, 2);
+  assert.ok(pendingEntries.some(([k]) => k === 'employee|emp-3'));
+  await store.clearLocal();
+});

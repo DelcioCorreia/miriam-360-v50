@@ -71,3 +71,7 @@ body { font-size: 14px; background: radial-gradient(900px 600px at 0 100%, color
 .avatar { overflow: hidden; padding: 0; } .avatar img { border-radius: 50%; width: 100%; height: 100%; object-fit: cover; display: block; }
 .photo-preview { display: flex; align-items: center; gap: 16px; padding: 4px 0 6px; } .photo-preview .avatar { width: 72px; height: 72px; font-size: 22px; flex: none; box-shadow: 0 0 0 2px var(--line-strong); }
 .list-item:focus-visible, tr.clickable:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.update-banner { position: fixed; z-index: 85; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 16px); transform: translateX(-50%); width: min(500px, calc(100vw - 24px)); display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line-strong), 0 12px 32px rgba(20,30,70,.22); }
+.update-banner .ub-text { flex: 1; min-width: 0; display: grid; gap: 1px; } .update-banner strong { font-size: 13.5px; font-weight: 650; } .update-banner span { font-size: 12px; color: var(--text-2); }
+.update-banner .ub-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+@media (max-width: 900px) { .update-banner { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 78px); } }

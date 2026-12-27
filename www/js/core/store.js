@@ -92,19 +92,30 @@ function rebuild() {
 export const storesView = () => state.stores.length ? state.stores : DEFAULT_STORES;
 export const employeesSorted = () => state.employees.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt'));
 
-// ─── Persistência local ───────────────────────────────────────────────────
+// ─── Persistência local (granular por chave) ──────────────────────────────
+const dirtyServer = new Set();
+const dirtyPending = new Set();
+let dirtyCursor = false;
 let persistTimer = null;
 function persistSoon() {
   clearTimeout(persistTimer);
   persistTimer = setTimeout(persist, 250);
 }
-async function persist() {
+export async function persist() {
   clearTimeout(persistTimer);
+  if (!dirtyServer.size && !dirtyPending.size && !dirtyCursor) return;
+  const sKeys = [...dirtyServer], pKeys = [...dirtyPending], saveCursor = dirtyCursor;
+  dirtyServer.clear(); dirtyPending.clear(); dirtyCursor = false;
+  const serverPut = [], serverDel = [], pendingPut = [], pendingDel = [];
+  for (const k of sKeys) { if (server.has(k)) serverPut.push([k, server.get(k)]); else serverDel.push(k); }
+  for (const k of pKeys) { if (pending.has(k)) pendingPut.push([k, pending.get(k)]); else pendingDel.push(k); }
+  const meta = saveCursor ? { cursor } : {};
   try {
-    await idb.set('server', Array.from(server.entries()));
-    await idb.set('pending', Array.from(pending.entries()));
-    await idb.set('cursor', cursor);
+    await idb.applyOps({ serverPut, serverDel, pendingPut, pendingDel, meta });
   } catch (error) {
+    for (const k of sKeys) dirtyServer.add(k);
+    for (const k of pKeys) dirtyPending.add(k);
+    if (saveCursor) dirtyCursor = true;
     console.warn('[Miriam 360] Falha ao guardar localmente', error);
     setSync('error', 'Não foi possível guardar neste dispositivo.');
   }
@@ -114,9 +125,20 @@ export async function loadLocal(userId) {
   const owner = await idb.get('owner');
   if (owner && owner !== userId) await idb.clear();
   await idb.set('owner', userId);
+  // Migração automática v1 (arrays monolíticos em kv) → v2 (stores granulares server/pending).
+  const [legacyServer, legacyPending] = await Promise.all([idb.get('server'), idb.get('pending')]);
+  if (Array.isArray(legacyServer) || Array.isArray(legacyPending)) {
+    await idb.applyOps({
+      serverPut: Array.isArray(legacyServer) ? legacyServer : [],
+      pendingPut: Array.isArray(legacyPending) ? legacyPending : [],
+      metaDel: ['server', 'pending']
+    });
+  }
   server.clear(); pending.clear();
-  for (const [k, v] of (await idb.get('server')) || []) server.set(k, v);
-  for (const [k, v] of (await idb.get('pending')) || []) pending.set(k, v);
+  dirtyServer.clear(); dirtyPending.clear(); dirtyCursor = false;
+  const [serverEntries, pendingEntries] = await Promise.all([idb.entries('server'), idb.entries('pending')]);
+  for (const [k, v] of serverEntries || []) server.set(k, v);
+  for (const [k, v] of pendingEntries || []) pending.set(k, v);
   cursor = Number(await idb.get('cursor')) || 0;
   state.leave = (await idb.get('leave')) || [];
   rebuild();
@@ -126,7 +148,10 @@ export async function loadLocal(userId) {
 }
 
 export async function clearLocal() {
-  server.clear(); pending.clear(); cursor = 0;
+  clearTimeout(persistTimer);
+  server.clear(); pending.clear();
+  dirtyServer.clear(); dirtyPending.clear(); dirtyCursor = false;
+  cursor = 0;
   state.me = null;
   clearRh();
   await idb.clear();
@@ -140,6 +165,7 @@ function stage(key, value, deleted) {
   if (deleted && !known && pending.has(key)) pending.delete(key);       // nunca existiu no servidor
   else if (deleted && !known && !pending.has(key)) return;              // nada a apagar
   else pending.set(key, { value: deleted ? null : structuredClone(value), deleted, baseRevision: base });
+  dirtyPending.add(key);
   applyKey(key);
 }
 let batchDepth = 0, batchKeys = [];
@@ -200,9 +226,11 @@ export async function pushNow() {
         for (const row of result.saved || []) {
           const sent = entries.find(([k]) => k === row.id)?.[1];
           server.set(row.id, { value: sent?.deleted ? null : sent?.value, revision: row.revision, deleted: Boolean(sent?.deleted) });
+          dirtyServer.add(row.id);
           if (pending.has(row.id)) {
             if (JSON.stringify(pending.get(row.id)) === snapshot.get(row.id)) pending.delete(row.id);
             else pending.get(row.id).baseRevision = row.revision;
+            dirtyPending.add(row.id);
           }
         }
         updatePendingCount();
@@ -211,7 +239,7 @@ export async function pushNow() {
       }
       if (result?.error === 'leave') {
         const blocked = entries.filter(([key, p]) => !p.deleted && workDates(key, p.value).some(w => w.employeeId === result.employeeId && w.date === result.date));
-        for (const [key] of blocked) { pending.delete(key); applyKey(key); }
+        for (const [key] of blocked) { pending.delete(key); dirtyPending.add(key); applyKey(key); }
         updatePendingCount();
         persistSoon();
         emit('data', { origin: 'remote', keys: blocked.map(([k]) => k) });
@@ -225,7 +253,7 @@ export async function pushNow() {
         for (const { id } of result.conflicts) {
           const mine = pending.get(id);
           if (!mine || !id.startsWith('data|dailyRevenue|') || !(mine.deleted || mine.value?.auto)) continue;
-          pending.delete(id); applyKey(id);
+          pending.delete(id); dirtyPending.add(id); applyKey(id);
         }
         updatePendingCount();
         persistSoon();
@@ -259,6 +287,7 @@ export function resolveConflicts(keepLocal) {
     if (!pending.has(key)) continue;
     if (keepLocal) pending.get(key).baseRevision = server.get(key)?.revision || 0;
     else { pending.delete(key); applyKey(key); }
+    dirtyPending.add(key);
   }
   state.sync.conflicts = [];
   updatePendingCount();
@@ -277,19 +306,23 @@ async function doPull({ silent = false } = {}) {
   if (!getSession() || !navigator.onLine || !state.me?.user?.active) return false;
   if (!silent) setSync('busy', 'A receber alterações…');
   const keys = [];
+  const startCursor = cursor;
   try {
     for (let page = 0; page < 500; page++) {
       const rows = await rpc('miriam_pull', { p_scope: 'operational', p_since: cursor, p_limit: 1000 });
       for (const row of rows || []) {
-        cursor = Math.max(cursor, Number(row.seq) || 0);
+        const nextSeq = Number(row.seq) || 0;
+        if (nextSeq > cursor) cursor = nextSeq;
         // Revisão já conhecida (por exemplo, enviada por este dispositivo): nada muda.
         if ((server.get(row.id)?.revision || 0) >= row.revision) continue;
         server.set(row.id, { value: row.value, revision: row.revision, deleted: row.deleted });
+        dirtyServer.add(row.id);
         keys.push(row.id);
       }
       if (!rows || rows.length < 1000) break;
     }
-    persistSoon();
+    if (cursor !== startCursor) dirtyCursor = true;
+    if (dirtyServer.size || dirtyCursor) persistSoon();
     if (keys.length) {
       for (const key of keys) applyKey(key);
       state.stores.sort(byOrder);
@@ -320,8 +353,10 @@ export function seedDefaults() {
 
 // ─── Sessão / perfil ──────────────────────────────────────────────────────
 export async function loadMe() {
+  const prevRole = state.me?.user?.role || null;
   const me = await rpc('miriam_me');
   state.me = me;
+  if (prevRole && prevRole !== me?.user?.role) rhCursor = 0;
   emit('me', me);
   return me;
 }
@@ -331,25 +366,57 @@ export const canAccess = moduleId => {
 };
 export const isAdmin = () => state.me?.backoffice === true;
 
-// ─── RH (apenas online, em memória) ───────────────────────────────────────
+// ─── RH (apenas online, em memória, com sincronização incremental) ────────
+let rhCursor = 0;
 export function clearRh() {
   for (const k of RH_KINDS) { state.rh[k] = []; state.rhRevisions[k] = new Map(); }
+  rhCursor = 0;
   state.rhLoadedAt = 0;
   emit('rh', {});
 }
-export async function loadRh() {
+export async function loadRh({ full = false } = {}) {
   if (!navigator.onLine) throw new ApiError('Os módulos RH só estão disponíveis online.', 0, { offline: true });
+  const incremental = !full && rhCursor > 0;
   const rows = [];
-  let since = 0;
+  let since = incremental ? rhCursor : 0;
   for (let page = 0; page < 200; page++) {
     const chunk = await rpc('miriam_pull', { p_scope: 'rh', p_since: since, p_limit: 1000 });
     rows.push(...(chunk || []));
     if (!chunk || chunk.length < 1000) break;
     since = Number(chunk[chunk.length - 1].seq);
   }
+  if (incremental) {
+    let changed = false;
+    for (const row of rows) {
+      rhCursor = Math.max(rhCursor, Number(row.seq) || 0);
+      if (!state.rh[row.kind]) continue;
+      const prevRev = state.rhRevisions[row.kind].get(row.id) || 0;
+      if (row.revision < prevRev) continue;
+      state.rhRevisions[row.kind].set(row.id, row.revision);
+      const list = state.rh[row.kind];
+      const idx = list.findIndex(r => r.id === row.id);
+      const nextItem = !row.deleted && row.value && typeof row.value === 'object' ? { ...row.value, id: row.id } : null;
+      if (nextItem) {
+        if (idx >= 0) {
+          if (JSON.stringify(list[idx]) !== JSON.stringify(nextItem)) { list[idx] = nextItem; changed = true; }
+        } else {
+          list.push(nextItem);
+          changed = true;
+        }
+      } else if (idx >= 0) {
+        list.splice(idx, 1);
+        changed = true;
+      }
+    }
+    state.rhLoadedAt = Date.now();
+    if (changed) emit('rh', {});
+    return true;
+  }
   const next = Object.fromEntries(RH_KINDS.map(k => [k, []]));
   const revisions = Object.fromEntries(RH_KINDS.map(k => [k, new Map()]));
+  let maxSeq = 0;
   for (const row of rows) {
+    maxSeq = Math.max(maxSeq, Number(row.seq) || 0);
     if (!next[row.kind]) continue;
     revisions[row.kind].set(row.id, row.revision);
     if (!row.deleted && row.value && typeof row.value === 'object') next[row.kind].push({ ...row.value, id: row.id });
@@ -357,6 +424,7 @@ export async function loadRh() {
   const before = JSON.stringify(state.rh);
   state.rh = next;
   state.rhRevisions = revisions;
+  rhCursor = maxSeq;
   state.rhLoadedAt = Date.now();
   if (before !== JSON.stringify(next)) emit('rh', {});
   return true;
