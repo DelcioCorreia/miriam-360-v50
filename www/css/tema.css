@@ -75,3 +75,6 @@ body { font-size: 14px; background: radial-gradient(900px 600px at 0 100%, color
 .update-banner .ub-text { flex: 1; min-width: 0; display: grid; gap: 1px; } .update-banner strong { font-size: 13.5px; font-weight: 650; } .update-banner span { font-size: 12px; color: var(--text-2); }
 .update-banner .ub-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 @media (max-width: 900px) { .update-banner { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 78px); } }
+.pdf-stage .sheet-a4 { content-visibility: auto; contain-intrinsic-size: 297mm 210mm; }
+.pdf-stage .sheet-a4 + .sheet-a4 { margin-top: 14px; }
+.pdf-stage .sheet-a4.portrait { contain-intrinsic-size: 210mm 297mm; }

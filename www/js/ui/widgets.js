@@ -85,18 +85,32 @@ export function monthNavigation(year, month, hrefFor) {
 export function previewPdf(title, markup, docTitle, { portrait = false } = {}) {
   const stage = h('div', { class: 'pdf-stage' });
   stage.innerHTML = markup;
-  // O PDF para o WhatsApp prepara-se logo ao abrir, para a partilha arrancar mal se toca no botão.
-  let pdf = null;
-  const prepare = () => (pdf ||= markupToPdf(markup, { portrait }));
-  setTimeout(() => prepare().catch(() => { pdf = null; }), 350);
+  const pages = stage.querySelectorAll('.sheet-a4').length;
+  // Para documentos de 1 folha, o PDF para o WhatsApp prepara-se em segundo plano para arrancar logo no toque.
+  // Para várias folhas (ex.: todas as folhas de vencimento), só se gera se o utilizador tocar em WhatsApp,
+  // evitando bloquear o ecrã ao abrir ou imprimir.
+  let pdf = null, closed = false;
+  const prepare = onProgress => (pdf ||= markupToPdf(markup, { portrait, onProgress }));
+  const prepTimer = pages <= 1 ? setTimeout(() => { if (!closed) prepare().catch(() => { pdf = null; }); }, 350) : null;
+  const desc = pages > 1
+    ? `${pages} folhas A4 ${portrait ? 'verticais' : 'horizontais'}. Escolhe «Guardar como PDF» ou a impressora.`
+    : `Documento A4 ${portrait ? 'vertical' : 'horizontal'}. Escolhe «Guardar como PDF» ou a impressora.`;
   sheet({
-    title, subtitle: `Documento A4 ${portrait ? 'vertical' : 'horizontal'}. Escolhe «Guardar como PDF» ou a impressora.`, wide: true,
+    title, subtitle: desc, wide: true,
     content: [stage],
+    onClose: () => { closed = true; clearTimeout(prepTimer); },
     actions: [{ label: 'Fechar', close: true },
       { label: 'WhatsApp', kind: 'whatsapp', icon: 'whatsapp', onClick: async (_, s) => {
         s.busy(true);
-        try { await shareWhatsApp(prepare(), docTitle || title); }
+        if (!pdf && pages > 1) s.feedback(`A preparar PDF (1/${pages})…`, 'saving');
+        try {
+          await shareWhatsApp(prepare((done, total) => {
+            if (total > 1) s.feedback(`A preparar PDF (${done}/${total})…`, 'saving');
+          }), docTitle || title);
+          s.feedback('');
+        }
         catch (error) {
+          s.feedback('');
           if (error?.name === 'NotAllowedError') toast('PDF pronto. Toca outra vez em WhatsApp para escolher o contacto.');
           else if (error?.name !== 'AbortError') { pdf = null; toast('Não foi possível partilhar: ' + (error?.message || error)); }
         }
@@ -121,9 +135,9 @@ const safeFileName = name => String(name || 'Documento').normalize('NFD').replac
 // O próprio navegador desenha a folha (SVG foreignObject): o texto fica exatamente como no ecrã.
 // O desenho clássico do html2canvas calcula mal a altura do texto em letra pequena (no tablet as
 // linhas sobrepunham-se), por isso só se usa se o navegador não suportar o primeiro.
-async function drawSheet(sheet) {
+async function drawSheet(sheet, scale = 2) {
   const r = sheet.getBoundingClientRect();
-  const base = { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true, scrollX: 0, scrollY: 0,
+  const base = { scale, backgroundColor: '#ffffff', logging: false, useCORS: true, scrollX: 0, scrollY: 0,
     windowWidth: Math.max(1400, Math.ceil(sheet.scrollWidth) + 40),
     // A folha está invisível na app; só a cópia usada para desenhar fica visível.
     onclone: doc => doc.querySelectorAll('.pdf-render').forEach(el => { el.style.opacity = '1'; }) };
@@ -148,7 +162,7 @@ function isBlank(canvas) {
 }
 
 // Desenha cada folha A4 do documento numa página do PDF.
-export async function markupToPdf(markup, { portrait = false } = {}) {
+export async function markupToPdf(markup, { portrait = false, onProgress } = {}) {
   await Promise.all([loadVendor('./vendor/html2canvas.min.js'), loadVendor('./vendor/jspdf.umd.min.js')]);
   const host = h('div', { class: 'pdf-render', 'aria-hidden': 'true' });
   host.innerHTML = markup;
@@ -158,13 +172,17 @@ export async function markupToPdf(markup, { portrait = false } = {}) {
     const sheets = [...host.querySelectorAll('.sheet-a4')];
     const pdf = new window.jspdf.jsPDF({ orientation: portrait ? 'portrait' : 'landscape', unit: 'mm', format: 'a4', compress: true });
     const pw = portrait ? 210 : 297, ph = portrait ? 297 : 210;
+    const scale = sheets.length > 4 ? 1.5 : 2;
+    const quality = sheets.length > 4 ? 0.84 : 0.9;
     for (let i = 0; i < sheets.length; i++) {
-      const canvas = await drawSheet(sheets[i]);
+      onProgress?.(i + 1, sheets.length);
+      if (i) await new Promise(r => setTimeout(r, 0));
+      const canvas = await drawSheet(sheets[i], scale);
       if (i) pdf.addPage('a4', portrait ? 'portrait' : 'landscape');
       // Mantém a proporção: ajusta à largura e, se for mais alto, à altura.
       let w = pw, hh = canvas.height * pw / canvas.width;
       if (hh > ph) { hh = ph; w = canvas.width * ph / canvas.height; }
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', (pw - w) / 2, 0, w, hh);
+      pdf.addImage(canvas.toDataURL('image/jpeg', quality), 'JPEG', (pw - w) / 2, 0, w, hh);
     }
     return pdf.output('blob');
   } finally { host.remove(); }
