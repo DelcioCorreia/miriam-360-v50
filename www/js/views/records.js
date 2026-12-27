@@ -1,5 +1,5 @@
 // Processos RH (Mapa de Férias, Contratos, Recrutamento, Pedidos): registos guardados apenas na nuvem.
-import { h, sheet, field, options, toast, confirmSheet, emptyState, iconButton } from '../core/dom.js';
+import { h, sheet, field, options, toast, confirmSheet, emptyState, iconButton, activatable } from '../core/dom.js';
 import { state, storesView, employeesSorted, rhWrite } from '../core/store.js';
 import { setHeader, pageEl, moduleInfo, button } from '../ui/shell.js';
 import { searchBox, summaryChips } from '../ui/widgets.js';
@@ -39,7 +39,7 @@ export function render({ moduleId }) {
     if (!rows.length) { table.replaceChildren(h('div', { class: 'card' }, emptyState('search', 'Sem resultados', 'Nenhum registo corresponde aos filtros.'))); return; }
     table.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, schema.cols.map(([, label]) => h('th', { text: label })), h('th', { class: 'actions', text: '' }))),
-      h('tbody', {}, rows.map(r => h('tr', limited ? {} : { class: 'clickable', onclick: e => { if (!e.target.closest('button')) openRecord(moduleId, r, redraw); } },
+      h('tbody', {}, rows.map(r => h('tr', limited ? {} : { class: 'clickable', ...activatable(() => openRecord(moduleId, r, redraw)) },
         schema.cols.map(([k]) => h('td', {}, k === 'status' ? h('span', { class: 'badge ' + (STATUS_TONE[r.status] || ''), text: r.status || '—' }) : display(r, k))),
         h('td', { class: 'actions' }, limited ? null : iconButton('trash', 'Eliminar registo', async () => {
           if (!await confirmSheet({ title: 'Eliminar registo', message: 'Eliminar este registo de forma definitiva da nuvem?', confirm: 'Eliminar', danger: true })) return;

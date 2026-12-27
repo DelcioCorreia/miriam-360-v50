@@ -20,6 +20,7 @@ let cursor = 0;
 
 export const state = {
   ready: false,
+  dataVersion: 0,
   me: null,
   stores: [],
   employees: [],
@@ -57,6 +58,7 @@ function effective(key) {
 const byOrder = (a, b) => (a.order ?? 9999) - (b.order ?? 9999) || String(a.name).localeCompare(String(b.name), 'pt');
 
 function applyKey(key) {
+  state.dataVersion++;
   const value = effective(key);
   const [type, sub, ...rest] = key.split('|');
   if (type === 'store') {
@@ -80,6 +82,7 @@ function applyKey(key) {
   }
 }
 function rebuild() {
+  state.dataVersion++;
   state.stores = []; state.employees = []; state.menus = {}; state.meta = {};
   state.data = Object.fromEntries(DATA_KINDS.map(k => [k, {}]));
   state.records = { faturacao: [] };

@@ -1,5 +1,5 @@
 // Colaboradores: lista única para todas as lojas.
-import { h, sheet, field, options, toast, confirmSheet, iconButton, emptyState } from '../core/dom.js';
+import { h, sheet, field, options, toast, confirmSheet, iconButton, emptyState, activatable } from '../core/dom.js';
 import { EMPLOYEE_ROLES } from '../domain/catalog.js';
 import { icon } from '../ui/icons.js';
 import { state, put, remove, employeesSorted } from '../core/store.js';
@@ -51,7 +51,7 @@ export function render() {
       return;
     }
     if (!items.length) { list.replaceChildren(h('div', { class: 'card' }, emptyState('search', 'Sem resultados', 'Nenhum colaborador corresponde à pesquisa.'))); return; }
-    list.replaceChildren(h('div', { class: 'list' }, items.map(emp => h('div', { class: 'list-item', role: 'button', tabindex: '0', onclick: e => { if (!e.target.closest('button')) openEmployeeSheet(emp, () => render()); } },
+    list.replaceChildren(h('div', { class: 'list' }, items.map(emp => h('div', { class: 'list-item', role: 'button', ...activatable(() => openEmployeeSheet(emp, () => render())) },
       h('span', { class: 'avatar soft', text: initials(emp.name) }),
       h('span', { class: 'li-text' }, h('strong', { text: emp.name }), h('span', { text: emp.role || 'Colaborador' })),
       h('span', { class: 'li-end' },

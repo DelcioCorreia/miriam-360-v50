@@ -1,9 +1,9 @@
 // Backoffice (apenas administradores): contas, lojas, menus e cópia de segurança.
-import { h, sheet, field, options, toast, confirmSheet, iconButton, emptyState } from '../core/dom.js';
+import { h, sheet, field, options, toast, confirmSheet, iconButton, emptyState, activatable } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
 import { state, put, remove, isAdmin, backupJSON, storesView } from '../core/store.js';
 import { rpc, fn } from '../core/api.js';
-import { paintAvatar, setHeader, pageEl, button, modulesIn } from '../ui/shell.js';
+import { paintAvatar, openPhotoSheet, setHeader, pageEl, button, modulesIn } from '../ui/shell.js';
 import { locIcon } from '../ui/widgets.js';
 import { ROLES, CATEGORIES, TONES, ICONS, MODULES } from '../domain/catalog.js';
 import { initials, uid, normalize } from '../core/format.js';
@@ -37,7 +37,7 @@ async function accounts(body) {
     h('div', { class: 'card' }, h('div', { class: 'card-head', style: { marginBottom: 0 } },
       h('div', {}, h('h3', { text: 'Contas de acesso' }), h('p', { text: 'Contas novas ficam ativas de imediato. Contas criadas fora da app aguardam ativação aqui.' })),
       button('Nova conta', { kind: 'primary', icon: 'plus', onClick: () => createAccount(redraw) }))),
-    h('div', { class: 'list' }, users.map(u => h('div', { class: 'list-item', role: 'button', tabindex: '0', onclick: e => { if (!e.target.closest('button')) editAccount(u, redraw); } },
+    h('div', { class: 'list' }, users.map(u => h('div', { class: 'list-item', role: 'button', ...activatable(() => editAccount(u, redraw)) },
       paintAvatar(h('span', { class: 'avatar' + (u.active ? '' : ' soft') }), u.id, initials(u.email.split('@')[0].replace(/[._-]+/g, ' '))),
       h('span', { class: 'li-text' }, h('strong', { text: u.email + (u.id === me ? ' (tu)' : '') }),
         h('span', { text: (ROLES[u.role] || u.role) + (u.lastSignIn ? ' · último acesso ' + new Date(u.lastSignIn).toLocaleDateString('pt-PT') : ' · sem acessos') })),
@@ -84,6 +84,7 @@ function editAccount(u, redraw) {
   sheet({ title: u.email, subtitle: 'Perfil e estado da conta.', form: true,
     content: [field('Perfil', role), h('label', { class: 'toolbar', style: { alignItems: 'center', gap: '12px', cursor: 'pointer' } }, active, h('span', { text: 'Conta ativa (pode entrar na Miriam 360)' }))],
     actions: [
+      { label: 'Foto de perfil', icon: 'user', onClick: (e, s) => { s.close(); openPhotoSheet(u.id, u.email, redraw); } },
       { label: 'Redefinir palavra-passe', icon: 'key', onClick: (e, s) => { s.close(); resetPassword(u); } },
       'spacer',
       { label: 'Cancelar', close: true },
@@ -116,7 +117,7 @@ function stores(body) {
     h('div', { class: 'card' }, h('div', { class: 'card-head', style: { marginBottom: 0 } },
       h('div', {}, h('h3', { text: 'Lojas e eventos' }), h('p', { text: 'O identificador de cada loja é permanente: horários e faturação dependem dele.' })),
       button('Nova loja', { kind: 'primary', icon: 'plus', onClick: () => editStore(null, redraw) }))),
-    h('div', { class: 'list' }, list.map(s => h('div', { class: 'list-item', role: 'button', tabindex: '0', onclick: e => { if (!e.target.closest('button')) editStore(s, redraw); } },
+    h('div', { class: 'list' }, list.map(s => h('div', { class: 'list-item', role: 'button', ...activatable(() => editStore(s, redraw)) },
       locIcon(s), h('span', { class: 'li-text' }, h('strong', { text: s.name }), h('span', { text: s.city + ' · ordem ' + (s.order ?? '—') + ' · ' + s.id })),
       h('span', { class: 'li-end' }, iconButton('trash', 'Remover ' + s.name, async () => {
         if (!await confirmSheet({ title: 'Remover loja', message: `Remover «${s.name}»? Os registos de horários e faturação ficam guardados, mas a loja deixa de aparecer.`, confirm: 'Remover', danger: true })) return;

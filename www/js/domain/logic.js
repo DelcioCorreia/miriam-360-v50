@@ -155,10 +155,23 @@ export function workplaceData(storeId) {
 // ─── Horário individual (gerado das escalas) ──────────────────────────────
 export const PERSON_DAY_TYPES = ['Folga', 'Férias', 'Baixa Médica', 'Falta Justificada', 'Falta Injustificada', 'Outra ausência'];
 const validRef = (ref, emp) => ref === emp.id || normalize(ref) === normalize(emp.name);
+let scheduleCacheVer = -1;
+const scheduleCache = new Map();
 export function personScheduleEntries(emp, y, m) {
-  const days = daysIn(y, m), result = new Map(), ym = monthKey(y, m);
+  const days = daysIn(y, m);
+  if (!emp) {
+    const empty = new Map();
+    for (let d = 1; d <= days; d++) empty.set(d, []);
+    return empty;
+  }
+  if (scheduleCacheVer !== state.dataVersion) {
+    scheduleCache.clear();
+    scheduleCacheVer = state.dataVersion;
+  }
+  const cacheKey = `${emp.id}|${emp.name}|${y}|${m}`;
+  if (scheduleCache.has(cacheKey)) return scheduleCache.get(cacheKey);
+  const result = new Map(), ym = monthKey(y, m);
   for (let d = 1; d <= days; d++) result.set(d, []);
-  if (!emp) return result;
   const stores = storesView();
   for (const store of stores) {
     if (!hasSlots(store.id)) continue;
@@ -196,6 +209,7 @@ export function personScheduleEntries(emp, y, m) {
     if (result.has(d)) result.get(d).push({ storeId, store: storeLabel(store), start: entry.start || '', end: entry.end || '', turn: 'Horário previsto', source: 'plan' });
   }
   for (const list of result.values()) list.sort((a, b) => a.start.localeCompare(b.start) || a.store.localeCompare(b.store, 'pt'));
+  scheduleCache.set(cacheKey, result);
   return result;
 }
 // ─── Mesma pessoa em lojas diferentes no mesmo dia ───────────────────────

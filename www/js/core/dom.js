@@ -58,6 +58,25 @@ export function field(label, control, cls = '') {
   return h('div', { class: 'field ' + cls }, h('label', { for: id, text: label }), control);
 }
 
+// Torna contentores clicáveis (linhas de tabela / itens de lista) operáveis por teclado (Enter e Espaço).
+const nestedInteractive = e => e.target !== e.currentTarget && Boolean(e.target.closest('button, a, input, select, textarea'));
+export function activatable(onActivate, extra = {}) {
+  return {
+    tabindex: '0',
+    ...extra,
+    onclick: e => { if (!nestedInteractive(e)) onActivate(e); },
+    onkeydown: e => {
+      if (nestedInteractive(e)) return;
+      if (e.key === 'Enter') { e.preventDefault(); onActivate(e); }
+      else if (e.key === ' ') e.preventDefault();
+    },
+    onkeyup: e => {
+      if (nestedInteractive(e)) return;
+      if (e.key === ' ') onActivate(e);
+    }
+  };
+}
+
 // ─── Toast ────────────────────────────────────────────────────────────────
 let toastTimer;
 export function toast(message) {

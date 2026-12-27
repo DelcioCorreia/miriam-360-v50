@@ -1,5 +1,5 @@
 // Vencimentos Colaboradores (detalhe diário) e Vencimentos Totais (resumo do mês).
-import { h, options, confirmSheet, emptyState, toast } from '../core/dom.js';
+import { h, options, confirmSheet, emptyState, toast, activatable } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
 import { state, employeesSorted, rhWrite, loadRh, setData, batch } from '../core/store.js';
 import { setHeader, pageEl, moduleInfo, button } from '../ui/shell.js';
@@ -107,9 +107,12 @@ function renderDetail(periodCard, emp, redraw) {
       input.addEventListener('change', () => editDay(fieldName, row.day, input, fieldName === 'billed' ? commissionCell : null));
       return input;
     };
+    const uniqueStores = row.working ? [...new Set(row.entries.map(e => e.store))] : [];
     return h('tr', { class: row.working ? null : 'row-off' },
       h('td', { class: 'nowrap' }, h('strong', { text: String(row.day).padStart(2, '0') }), ' ', h('span', { class: 'muted', text: row.weekday })),
-      h('td', {}, row.working ? row.workplace : row.reason, row.working && row.base === null && doc.mode !== 'fixed' ? h('span', { class: 'unfilled', text: 'Vencimento do dia por preencher' }) : null),
+      h('td', {}, row.working ? row.workplace : row.reason,
+        row.working && row.base === null && doc.mode !== 'fixed' ? h('span', { class: 'unfilled', text: 'Vencimento do dia por preencher' }) : null,
+        uniqueStores.length > 1 ? h('span', { class: 'unfilled', text: `Várias lojas · faturado somado em ${uniqueStores[0]}` }) : null),
       h('td', { class: 'money' }, row.working ? (doc.mode === 'fixed' ? h('span', { class: 'muted', text: 'Base fixa mensal' }) : num('dailyBase', row.base, 'Vencimento base do dia ' + row.day)) : '—'),
       h('td', { class: 'money' }, row.working ? num('billed', row.billed, 'Faturado do dia ' + row.day) : '—'),
       commissionCell,
@@ -205,7 +208,7 @@ function renderTotals(periodCard) {
       button('Exportar CSV', { icon: 'download', small: true, onClick: csv })),
     h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, ['Colaborador', 'Locais de trabalho', 'Modelo', 'Dias', 'Base', 'Faturado', 'Comissões', 'A pagar'].map((t, i) => h('th', { class: i >= 3 ? 'money' : null, text: t })))),
-      h('tbody', {}, lines.map(l => h('tr', { class: 'clickable', onclick: () => { location.hash = '#/modulo/vencimentos-colaboradores/pessoa/' + encodeURIComponent(l.emp.id); } },
+      h('tbody', {}, lines.map(l => h('tr', { class: 'clickable', ...activatable(() => { location.hash = '#/modulo/vencimentos-colaboradores/pessoa/' + encodeURIComponent(l.emp.id); }) },
         h('td', {}, h('strong', { text: l.emp.name })), h('td', { text: l.locations }), h('td', { text: l.doc.mode === 'fixed' ? 'Base Fixo' : 'Valor ao Dia' }),
         h('td', { class: 'money', text: String(l.r.days) }), h('td', { class: 'money', text: money(l.r.base) }), h('td', { class: 'money', text: money(l.r.billed) }),
         h('td', { class: 'money', text: money(l.r.commission) }), h('td', { class: 'money' }, h('strong', { text: money(l.r.net) }))))))));

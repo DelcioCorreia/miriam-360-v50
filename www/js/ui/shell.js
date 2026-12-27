@@ -1,7 +1,7 @@
 import { h, $, $$, popover, iconButton, toast, sheet, field, button } from '../core/dom.js';
 import { icon } from './icons.js';
 import { CATEGORIES, MODULES, resolveModule, ROLES, RH_MODULE_KIND } from '../domain/catalog.js';
-import { state, on, canAccess, isAdmin, syncNow, pendingCount, stopSync, clearLocal, storesView, employeesSorted } from '../core/store.js';
+import { state, on, canAccess, isAdmin, syncNow, pendingCount, stopSync, clearLocal, storesView, employeesSorted, put, remove } from '../core/store.js';
 import { signOut, changePassword } from '../core/api.js';
 import { initials, normalize } from '../core/format.js';
 import { CONFIG } from '../config.js';
@@ -232,9 +232,96 @@ function openAccount() {
     h('hr'),
     isAdmin() ? h('a', { href: '#/backoffice', html: icon('settings', 20) + '<span>Backoffice</span>' }) : null,
     h('button', { type: 'button', onclick: syncNow, html: icon('sync', 20) + '<span>Sincronizar agora</span>' }),
+    me.id ? h('button', { type: 'button', onclick: () => openPhotoSheet(me.id, me.email), html: icon('user', 20) + '<span>Foto de perfil</span>' }) : null,
     h('button', { type: 'button', onclick: openPasswordSheet, html: icon('key', 20) + '<span>Alterar palavra-passe</span>' }),
     h('button', { type: 'button', onclick: confirmSignOut, html: icon('logout', 20) + '<span>Terminar sessão</span>' })
   ]);
+}
+
+async function compressAvatar(file) {
+  if (!file || !/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+    throw new Error('Escolhe uma imagem PNG, JPEG ou WebP.');
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Não foi possível ler a imagem selecionada.'));
+      el.src = url;
+    });
+    const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const sx = Math.floor(((img.naturalWidth || img.width) - side) / 2);
+    const sy = Math.floor(((img.naturalHeight || img.height) - side) / 2);
+    const canvas = document.createElement('canvas');
+    for (const [size, mime, quality] of [[160, 'image/webp', 0.82], [160, 'image/jpeg', 0.82], [128, 'image/jpeg', 0.7]]) {
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      const dataUrl = canvas.toDataURL(mime, quality);
+      if (/^data:image\/(webp|jpeg|png);base64,/.test(dataUrl) && dataUrl.length <= 55000) return dataUrl;
+    }
+    throw new Error('A imagem é demasiado grande mesmo após compressão. Tenta outra foto.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function openPhotoSheet(userId, email = '', onChanged) {
+  if (!userId) return;
+  const fallback = initials((email || '').split('@')[0].replace(/[._-]+/g, ' '));
+  let selected = state.meta['photo-' + userId] || '';
+  const hasInitial = Boolean(selected);
+  const preview = h('span', { class: 'avatar', 'aria-hidden': 'true' });
+  const paint = () => {
+    if (selected) preview.replaceChildren(h('img', { src: selected, alt: '' }));
+    else preview.textContent = fallback;
+  };
+  paint();
+  const input = h('input', { class: 'input', type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+  let api = null;
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    api?.feedback('A preparar a imagem…', 'saving');
+    try {
+      selected = await compressAvatar(file);
+      paint();
+      api?.feedback('');
+    } catch (error) {
+      api?.feedback(error.message);
+    }
+  });
+  api = sheet({
+    title: 'Foto de perfil',
+    subtitle: email || 'Mostrada no avatar da conta em todos os dispositivos.',
+    form: true,
+    content: [
+      h('div', { class: 'photo-preview' }, preview, h('div', {}, h('strong', { text: 'Avatar da conta' }), h('div', { class: 'muted', style: { fontSize: '13px' }, text: 'Recortada automaticamente em quadrado (WebP/JPEG até 55 KB).' }))),
+      field('Escolher imagem (PNG, JPEG ou WebP)', input)
+    ],
+    actions: [
+      { label: 'Remover foto', kind: 'danger', icon: 'trash', hidden: !hasInitial, onClick: (_, s) => {
+        remove('meta|photo-' + userId);
+        renderAvatar();
+        onChanged?.();
+        s.close();
+        toast('Foto de perfil removida.');
+      } },
+      'spacer',
+      { label: 'Cancelar', close: true },
+      { label: 'Guardar', kind: 'primary', submit: true, onClick: (e, s) => {
+        e.preventDefault();
+        if (!selected) return s.feedback('Escolhe primeiro uma imagem.');
+        put('meta|photo-' + userId, selected);
+        renderAvatar();
+        onChanged?.();
+        s.close();
+        toast('Foto de perfil atualizada.');
+      } }
+    ]
+  });
 }
 
 function openPasswordSheet() {

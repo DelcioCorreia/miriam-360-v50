@@ -1,9 +1,12 @@
 {
   "name": "miriam360",
-  "version": "50.0.26",
+  "version": "50.0.27",
   "private": true,
   "description": "Miriam 360 · Lojas & Pessoas — web (GitHub Pages), Windows (Tauri) e Android (Capacitor).",
   "scripts": {
+    "dev": "node tools/mock-server.mjs www 5360",
+    "check": "node .agents/skills/miriam360-dev/scripts/check.mjs",
+    "test": "node --test tests/*.test.mjs",
     "desktop:icons": "tauri icon www/icons/icon-512.png",
     "desktop:build": "tauri build",
     "android:add": "cap add android",
