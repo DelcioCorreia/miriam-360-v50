@@ -75,14 +75,15 @@ export function render() {
 function sellers({ year, month }, stores) {
   const body = h('div'), ctrls = h('div', { class: 'sellers-ctrls' }), tabs = h('span');
   const allowed = state.me?.modules?.['vencimentos-colaboradores'] === true;
-  if (rankingStore && !stores.some(s => s.id === rankingStore)) rankingStore = '';
-  const storeSelect = options(h('select', { class: 'select sellers-store', 'aria-label': 'Filtrar vendedores por loja' }), [['', 'Total'], ...stores.map(s => [s.id, s.name])], rankingStore);
+  const shops = stores.filter(s => !isEventStore(s));
+  if (rankingStore && !shops.some(s => s.id === rankingStore)) rankingStore = '';
+  const storeSelect = options(h('select', { class: 'select sellers-store', 'aria-label': 'Filtrar vendedores por loja' }), [['', 'Total'], ...shops.map(s => [s.id, s.name])], rankingStore);
   const note = text => body.replaceChildren(h('div', { class: 'nx-empty', text }));
   const list = (title, rows, max, from) => h('div', {}, h('h4', { text: title }), h('ol', {}, rows.map((r, i) => h('li', {},
     h('a', { href: '#/modulo/vencimentos-colaboradores/pessoa/' + encodeURIComponent(r.id) }, h('i', { text: String(from(i)) }), h('span', { text: r.name }), h('b', { text: money(r.amount) }),
       h('em', { style: { width: Math.max(2, 100 * r.amount / max) + '%' } }))))));
   const draw = () => {
-    const annual = ranking === 'year', selected = rankingStore ? stores.find(s => s.id === rankingStore) : null;
+    const annual = ranking === 'year', selected = rankingStore ? shops.find(s => s.id === rankingStore) : null;
     const all = staffRanking(year, annual ? 0 : month, selected?.id || '');
     tabs.replaceChildren(segmented([['month', 'Mês'], ['year', 'Ano']], ranking, v => { ranking = v; draw(); }, 'Acumulado do mês ou do ano'));
     if (!ctrls.childElementCount) ctrls.append(storeSelect, tabs);
