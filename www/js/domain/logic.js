@@ -255,6 +255,44 @@ export function personRows(emp, y, m) {
   });
 }
 
+// Resumo de folgas por colaborador num mês (ou no ano inteiro se month = 0):
+// fins de semana de folga (Sáb+Dom), folgas juntas (2+ dias seguidos fora de fim de semana) e folgas separadas (dias isolados).
+// Só entram colaboradores que tenham pelo menos um dia de trabalho no mês; férias/baixas/faltas não contam como folga.
+export function staffRestSummary(y, month) {
+  const months = month ? [month] : Array.from({ length: 12 }, (_, i) => i + 1);
+  const out = [];
+  for (const emp of state.employees) {
+    let weekends = 0, consecutive = 0, separated = 0, workDays = 0;
+    for (const m of months) {
+      const rows = personRows(emp, y, m);
+      const worked = rows.reduce((n, r) => n + (r.entries.length ? 1 : 0), 0);
+      if (!worked) continue;
+      workDays += worked;
+      // Agrupa dias consecutivos de folga (excluindo férias, baixas e faltas).
+      const runs = [];
+      let cur = [];
+      for (const r of rows) {
+        const isRest = !r.entries.length && !r.approvedVacation && r.status === 'Folga';
+        if (isRest) cur.push({ day: r.day, w: weekday(y, m, r.day) });
+        else if (cur.length) { runs.push(cur); cur = []; }
+      }
+      if (cur.length) runs.push(cur);
+      for (const run of runs) {
+        if (run.length === 1) { separated++; continue; }
+        let wPairs = 0;
+        for (let i = 0; i < run.length - 1; i++) {
+          if (run[i].w === 6 && run[i + 1].w === 0) { wPairs++; i++; }
+        }
+        weekends += wPairs;
+        if (!wPairs) consecutive++;
+        else if (run.length - wPairs * 2 >= 2) consecutive++;
+      }
+    }
+    if (workDays) out.push({ id: emp.id, name: emp.name, weekends, consecutive, separated });
+  }
+  return out.sort((a, b) => b.weekends - a.weekends || b.consecutive - a.consecutive || b.separated - a.separated || a.name.localeCompare(b.name, 'pt'));
+}
+
 // ─── Faturação ────────────────────────────────────────────────────────────
 export const revenueKey = (storeId, date) => storeId + '::' + date;
 export const recordAmount = r => { const v = numeric(r.value); return r.kind === 'Devolução' ? -Math.abs(v) : v; };

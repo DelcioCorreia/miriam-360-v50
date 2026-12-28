@@ -128,6 +128,30 @@ test('logic: staffRanking total e filtrado por loja', async () => {
   await store.clearLocal();
 });
 
+test('logic: staffRestSummary (fins de semana, folgas juntas, separadas, férias e ordenação)', async () => {
+  await store.clearLocal();
+  store.state.leave = [{ employeeId: 'emp-bruno', start: '2027-01-02', end: '2027-01-03' }];
+  store.put('employee|emp-ana', { name: 'Ana', role: 'Vendedor/a' });
+  store.put('employee|emp-bruno', { name: 'Bruno', role: 'Vendedor/a' });
+  store.put('employee|emp-carla', { name: 'Carla', role: 'Vendedor/a' });
+  store.put('employee|emp-sem', { name: 'Sem Escala', role: 'Vendedor/a' });
+
+  // Janeiro 2027: 2-3 (Sáb-Dom), 4-5 (Seg-Ter), 8 (Sex), 9-10 (Sáb-Dom), 13-14 (Qua-Qui).
+  for (let d = 1; d <= 31; d++) {
+    if (![2, 3, 9, 10].includes(d)) logic.setSlot('obidos-loja-2', 2027, 1, d, 1, 'emp-ana');
+    if (![2, 3, 4, 5, 13, 14].includes(d)) logic.setSlot('obidos-loja-6', 2027, 1, d, 1, 'emp-bruno');
+    if (![4, 8].includes(d)) logic.setSlot('obidos-loja-7', 2027, 1, d, 1, 'emp-carla');
+  }
+
+  assert.deepEqual(logic.staffRestSummary(2027, 1), [
+    { id: 'emp-ana', name: 'Ana', weekends: 2, consecutive: 0, separated: 0 },
+    { id: 'emp-bruno', name: 'Bruno', weekends: 0, consecutive: 2, separated: 0 },
+    { id: 'emp-carla', name: 'Carla', weekends: 0, consecutive: 0, separated: 2 }
+  ]);
+  store.state.leave = [];
+  await store.clearLocal();
+});
+
 test('documents: euroWords (pt-PT) e proteção XSS com esc()', async () => {
   assert.equal(documents.euroWords(0), 'zero euros');
   assert.equal(documents.euroWords(1), 'um euro');

@@ -5,12 +5,12 @@ import { state, storesView, employeesSorted, canAccess, approvedLeaveOn, syncNow
 import { setHeader, pageEl } from '../ui/shell.js';
 import { CONFIG } from '../config.js';
 import { MONTHS, WEEKDAYS, normalize, money, monthKey, today, cellDate, daysIn, initials, ptDate } from '../core/format.js';
-import { getSlot, slotSettings, slotHoursOn, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, STORE_CLOSED, personDayStatus, salesByStore, staffRanking, refreshStaffRevenue } from '../domain/logic.js';
+import { getSlot, slotSettings, slotHoursOn, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, STORE_CLOSED, personDayStatus, salesByStore, staffRanking, refreshStaffRevenue, staffRestSummary } from '../domain/logic.js';
 import { hasSlots, enabledTurns, isEventStore } from '../domain/stores.js';
 import { segmented, defaultPeriod } from './common.js';
 
 const staffView = { day: 0, tab: 'work' };
-let ranking = 'month', rankingStore = '';
+let ranking = 'month', rankingStore = '', restPeriod = 'month';
 
 const euros = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
 const eur0 = v => euros.format(v);
@@ -66,7 +66,7 @@ export function render() {
       kpi('users', 'amber', 'A trabalhar hoje', String(working), `de ${state.employees.length} colaboradores`)));
 
   pageEl().replaceChildren(h('div', { class: 'nx-grid' },
-    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sellers(period, stores), nextMonth(stores, y, m)), staff(stores, now)),
+    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sellers(period, stores), nextMonth(stores, y, m)), staff(stores, now), restOverview(period)),
     side(iso)));
 }
 
@@ -184,4 +184,36 @@ function side(iso) {
       : pending.length ? pending.slice(0, 4).map(r => row(r.person || '—', r.kind || '', short(r.start))) : [none('Nenhum pedido pendente.')])));
   }
   return h('aside', { class: 'nx-side', 'aria-label': 'Férias e pedidos' }, ...cards);
+}
+
+// Folgas seguidas e fins de semana por colaborador (ordenado por fins de semana, folgas juntas e folgas separadas).
+function restOverview({ year, month }) {
+  const body = h('div'), tabs = h('span'), sub = h('small');
+  const pill = (n, cls) => h('span', { class: 'r-num ' + (n ? cls : 'zero'), text: String(n) });
+  const draw = () => {
+    const annual = restPeriod === 'year';
+    const when = annual ? 'Ano ' + year : MONTHS[month - 1] + ' ' + year;
+    sub.textContent = when;
+    tabs.replaceChildren(segmented([['month', 'Mês'], ['year', 'Ano']], restPeriod, v => { restPeriod = v; draw(); }, 'Folgas do mês ou do ano'));
+    const rows = staffRestSummary(year, annual ? 0 : month);
+    if (!rows.length) return body.replaceChildren(h('div', { class: 'nx-empty', text: `Ainda não há horários marcados em ${annual ? year : when}.` }));
+    const trs = rows.map(r => h('tr', {},
+      h('td', {}, h('a', { class: 'r-who', href: '#/modulo/horario-colaborador/pessoa/' + encodeURIComponent(r.id) },
+        h('span', { class: 'face', text: initials(r.name) }), h('b', { text: r.name }))),
+      h('td', { class: 'num' }, pill(r.weekends, 'wk')),
+      h('td', { class: 'num' }, pill(r.consecutive, 'co')),
+      h('td', { class: 'num' }, pill(r.separated, 'sp'))));
+    body.replaceChildren(h('div', { class: 'rest-wrap' },
+      h('table', { class: 'rest-table' },
+        h('thead', {}, h('tr', {},
+          h('th', { text: 'Colaborador' }),
+          h('th', { class: 'num', text: 'Fins de semana', title: 'Sábado e domingo de folga' }),
+          h('th', { class: 'num', text: 'Folgas juntas', title: 'Dois ou mais dias seguidos de folga (ex.: segunda e terça)' }),
+          h('th', { class: 'num', text: 'Folgas separadas', title: 'Dias de folga isolados (ex.: segunda e sexta)' }))),
+        h('tbody', {}, trs))));
+  };
+  draw();
+  const card = box('Folgas seguidas e Fins de semana', '', tabs, 'rest', body);
+  card.querySelector('header b').after(sub);
+  return card;
 }
