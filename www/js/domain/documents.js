@@ -1,15 +1,14 @@
 // Documentos A4 (horizontais; a folha de vencimento é vertical). Todo o texto variável é escapado.
 import { esc } from '../core/dom.js';
-import { MONTHS, DAYS_SHORT, cellDate, daysIn, weekday, money, pad2, formatClock, percent, fmtHours, parseHours, initials } from '../core/format.js';
+import { MONTHS, DAYS_SHORT, cellDate, daysIn, weekday, money, pad2, formatClock, percent, initials } from '../core/format.js';
 import { approvedLeaveOn, storesView } from '../core/store.js';
 import { legalCompany, legalWorktime, HEADQUARTERS, enabledTurns, turnLabel, orderedCities, storesInCity } from './stores.js';
-import { slotSettings, getSlot, employeeName, workplaceData, eventMonthData, eventDayData, eventShiftHours, eventShiftLabel, labelStore, personRows, revenueValues, totalize, EVENT_MAX, STORE_CLOSED, STORE_CLOSED_LABEL, fixedDayHours, slotHoursOn, storeDayStates, STORE_STATES } from './logic.js';
+import { slotSettings, getSlot, employeeName, workplaceData, eventMonthData, eventDayData, eventShiftHours, eventShiftLabel, labelStore, personRows, revenueValues, totalize, EVENT_MAX, STORE_CLOSED, STORE_CLOSED_LABEL, fixedDayHours, storeDayStates, STORE_STATES } from './logic.js';
 
 const weekendClass = (y, m, d) => { const w = weekday(y, m, d); return w === 0 || w === 6 ? ' class="weekend"' : ''; };
 // Linha de dia: fim de semana sombreado e separação visual no início de cada semana (segunda-feira).
 const dayRowClass = (y, m, d) => { const w = weekday(y, m, d); const c = [w === 0 || w === 6 ? 'weekend' : '', w === 1 && d > 1 ? 'week-start' : ''].filter(Boolean).join(' '); return c ? ` class="${c}"` : ''; };
 const generatedOn = () => new Date().toLocaleDateString('pt-PT');
-const hoursOf = (start, end) => parseHours({ type: 'Trabalho', start, end, break: 0 });
 
 // Cabeçalho comum: título à esquerda, período destacado à direita.
 function docBand({ kicker, title, sub, month, year, note }) {
@@ -37,11 +36,9 @@ export function slotsDocument(storeId, y, m) {
       if (!ref) return '<td><span class="doc-empty">—</span></td>';
       if (ref === STORE_CLOSED) { closedTurns++; return `<td><span class="doc-pill closed">${STORE_CLOSED_LABEL}</span></td>`; }
       if (approvedLeaveOn(ref, cellDate(y, m, d))) return '<td><span class="doc-pill warn">Férias aprovadas — rever</span></td>';
-      const name = employeeName(ref), s = slotHoursOn(storeId, y, m, d, t, config);
-      const p = people.get(name) || { turns: 0, hours: 0 };
+      const name = employeeName(ref);
       // No horário especial, a mesma pessoa em dois turnos conta uma só vez.
-      if (!fixed || !counted.has(name)) { p.turns++; p.hours += hoursOf(s.start, s.end); counted.add(name); }
-      people.set(name, p);
+      if (!fixed || !counted.has(name)) { people.set(name, (people.get(name) || 0) + 1); counted.add(name); }
       return `<td><span class="doc-pill">${esc(name)}</span>${fixed ? ` <span class="doc-fixed">${formatClock(fixed.start)} – ${formatClock(fixed.end)}</span>` : ''}</td>`;
     }).join('');
     return `<tr${dayRowClass(y, m, d)}><td class="doc-day">${pad2(d)}</td><td class="doc-wday">${DAYS_SHORT[weekday(y, m, d)]}</td>${cells}</tr>`;
@@ -49,7 +46,7 @@ export function slotsDocument(storeId, y, m) {
   const heads = turns.map(t => `<th><span class="th-main">${turnLabel(storeId, t)}</span><span class="th-sub">${formatClock(config[t - 1].start)} – ${formatClock(config[t - 1].end)}</span></th>`).join('');
   const address = [wp.street, wp.postcode].filter(Boolean).map(esc).join(' · ') || '<em>Morada por preencher</em>';
   const team = [...people].sort((a, b) => a[0].localeCompare(b[0], 'pt'))
-    .map(([name, p]) => `<span class="doc-chip"><b>${esc(name)}</b>${p.turns} ${p.turns === 1 ? 'turno' : 'turnos'} · ${fmtHours(p.hours)}</span>`).join('');
+    .map(([name, count]) => `<span class="doc-chip"><b>${esc(name)}</b>${count} ${count === 1 ? 'turno' : 'turnos'}</span>`).join('');
   return `<article class="sheet-a4 compact">
     ${docBand({ kicker: esc(co.name) + ' · NIPC ' + esc(co.nipc), title: 'Mapa de horário de trabalho', sub: esc(wp.name) + (wp.city ? ' · ' + esc(wp.city) : ''), month: m, year: y })}
     <div class="doc-info">

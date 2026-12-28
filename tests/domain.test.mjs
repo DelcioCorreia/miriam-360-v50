@@ -107,6 +107,7 @@ test('documents: euroWords (pt-PT) e proteção XSS com esc()', async () => {
   const html = documents.slotsDocument('obidos-loja-2', 2027, 1);
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(html.includes('<span class="doc-chip"><b>&lt;script&gt;alert(1)&lt;/script&gt;</b>1 turno</span>'));
   await store.clearLocal();
 });
 
