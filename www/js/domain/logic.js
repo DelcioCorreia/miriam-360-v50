@@ -359,7 +359,7 @@ function staffBilledRows(y, m) {
       if (!entry?.storeId) continue;
       // Férias aprovadas: nos Vencimentos esse dia também não conta como trabalhado.
       if (approvedLeaveOn(emp.id, cellDate(y, m, d))) continue;
-      rows.push({ emp, key: revenueKey(entry.storeId, cellDate(y, m, d)), amount: n });
+      rows.push({ emp, storeId: entry.storeId, key: revenueKey(entry.storeId, cellDate(y, m, d)), amount: n });
     }
   }
   return rows;
@@ -370,11 +370,16 @@ export function staffBilledFor(y, m) {
   for (const r of staffBilledRows(y, m)) addCents(totals, r.key, r.amount);
   return totals;
 }
-// Faturado acumulado por vendedor num mês ou no ano inteiro (month = 0), do maior para o menor.
+// Faturado acumulado por vendedor num mês ou no ano inteiro (month = 0), opcionalmente filtrado por loja, do maior para o menor.
 // É a mesma conta da Faturação Lojas; quem não tem faturado no período não entra.
-export function staffRanking(y, month) {
+export function staffRanking(y, month, storeId = '') {
   const totals = new Map();
-  for (const m of month ? [month] : Array.from({ length: 12 }, (_, i) => i + 1)) for (const r of staffBilledRows(y, m)) addCents(totals, r.emp, r.amount);
+  for (const m of month ? [month] : Array.from({ length: 12 }, (_, i) => i + 1)) {
+    for (const r of staffBilledRows(y, m)) {
+      if (storeId && r.storeId !== storeId) continue;
+      addCents(totals, r.emp, r.amount);
+    }
+  }
   return Array.from(totals, ([emp, amount]) => ({ id: emp.id, name: emp.name, amount })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'pt'));
 }
 export const isAutoRevenue = v => Boolean(v && typeof v === 'object' && v.auto);

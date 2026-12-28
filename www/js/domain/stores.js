@@ -63,11 +63,11 @@ export const isEventStore = store => store?.city === 'Eventos';
 // ─── Turnos fixos (mapa de turnos) ──────────────────────────────────────────
 // Lojas numeradas de Óbidos: Turno 1 e Turno 2 (o Turno 2 visível usa a chave interna 3).
 // Nazaré (3 lojas): apenas Turno 1. Restantes chaves preservadas mas ocultas.
-export const FOUR_SLOT_STORES = new Set(['obidos-loja-2', 'obidos-loja-6', 'obidos-loja-7', 'obidos-loja-8', 'obidos-loja-31', 'obidos-loja-54', 'obidos-loja-56', 'obidos-loja-58', 'nazare-loja-sitio', 'nazare-bolas-sitio', 'nazare-ginja-sitio']);
+export const FOUR_SLOT_STORES = new Set(['obidos-loja-2', 'obidos-loja-6', 'obidos-loja-7', 'obidos-loja-8', 'obidos-loja-31', 'obidos-loja-54', 'obidos-loja-56', 'obidos-loja-58', 'obidos-loja-nova', 'nazare-loja-sitio', 'nazare-bolas-sitio', 'nazare-ginja-sitio']);
 export const NARRATIVA_STORES = new Set(['nazare-bolas-sitio', 'nazare-ginja-sitio']);
 export const NAZARE_SINGLE = new Set(['nazare-loja-sitio', ...NARRATIVA_STORES]);
 export const hasSlots = id => FOUR_SLOT_STORES.has(id);
-const isNumberedObidos = id => /^obidos-loja-\d+$/.test(id);
+const isNumberedObidos = id => /^obidos-loja-(\d+|nova)$/.test(id);
 export const enabledTurns = id => isNumberedObidos(id) ? [1, 3] : NAZARE_SINGLE.has(id) ? [1] : [1, 2, 3, 4];
 export const turnNumber = (id, turn) => isNumberedObidos(id) && turn === 3 ? 2 : turn;
 export const turnLabel = (id, turn) => 'Turno ' + turnNumber(id, turn);

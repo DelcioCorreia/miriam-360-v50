@@ -31,6 +31,8 @@ test('stores: retrocompatibilidade V43.3 (Loja 2, turnos Óbidos/Nazaré e dados
   assert.equal(stores.slotPeriodKey('obidos-loja-2', 2027, 1), '2027-01');
   assert.equal(stores.slotPeriodKey('obidos-loja-6', 2027, 1), 'obidos-loja-6::2027-01');
   assert.deepEqual(stores.enabledTurns('obidos-loja-2'), [1, 3]);
+  assert.equal(stores.hasSlots('obidos-loja-nova'), true);
+  assert.deepEqual(stores.enabledTurns('obidos-loja-nova'), [1, 3]);
   assert.equal(stores.turnNumber('obidos-loja-2', 3), 2);
   assert.equal(stores.turnLabel('obidos-loja-2', 3), 'Turno 2');
   assert.deepEqual(stores.enabledTurns('nazare-bolas-sitio'), [1]);
@@ -91,6 +93,38 @@ test('logic: vencimentos, comissão 2%, férias aprovadas e sincronização de f
 
   const revChanges = logic.syncStaffRevenue(2027, 1);
   assert.deepEqual(revChanges, [['obidos-loja-2::2027-01-02', { value: 1000, auto: true }]]);
+  await store.clearLocal();
+});
+
+test('logic: staffRanking total e filtrado por loja', async () => {
+  await store.clearLocal();
+  store.state.leave = [];
+  store.put('employee|emp-ana', { name: 'Ana Silva', role: 'Vendedor/a' });
+  store.put('employee|emp-joao', { name: 'João Costa', role: 'Vendedor/a' });
+  logic.setSlot('obidos-loja-2', 2027, 1, 2, 1, 'emp-ana');
+  logic.setSlot('obidos-loja-6', 2027, 1, 3, 1, 'emp-ana');
+  logic.setSlot('obidos-loja-6', 2027, 1, 4, 1, 'emp-joao');
+  store.state.rh.salarios = [
+    { id: 'pay-ana-2027-01', employeeId: 'emp-ana', month: '2027-01', billed: { 2: 800, 3: 300 } },
+    { id: 'pay-joao-2027-01', employeeId: 'emp-joao', month: '2027-01', billed: { 4: 500 } }
+  ];
+
+  // Total: Ana (1100) > João (500)
+  assert.deepEqual(logic.staffRanking(2027, 1), [
+    { id: 'emp-ana', name: 'Ana Silva', amount: 1100 },
+    { id: 'emp-joao', name: 'João Costa', amount: 500 }
+  ]);
+  // Loja 6: João (500) > Ana (300)
+  assert.deepEqual(logic.staffRanking(2027, 1, 'obidos-loja-6'), [
+    { id: 'emp-joao', name: 'João Costa', amount: 500 },
+    { id: 'emp-ana', name: 'Ana Silva', amount: 300 }
+  ]);
+  // Loja 2: apenas Ana (800)
+  assert.deepEqual(logic.staffRanking(2027, 1, 'obidos-loja-2'), [
+    { id: 'emp-ana', name: 'Ana Silva', amount: 800 }
+  ]);
+  // Loja sem movimentos
+  assert.deepEqual(logic.staffRanking(2027, 1, 'nazare-ginja-sitio'), []);
   await store.clearLocal();
 });
 

@@ -65,6 +65,9 @@ body { font-size: 14px; background: radial-gradient(900px 600px at 0 100%, color
 .rank em { grid-column: 2 / -1; height: 4px; border-radius: 4px; background: var(--primary); } .rank > div + div em { background: var(--warning); }
 @media (max-width: 640px) { .nk:nth-child(3) { grid-column: 1 / -1; } .rank a { min-height: 44px; } }
 .sellers > header small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sellers-ctrls { display: flex; align-items: center; gap: 8px; }
+.sellers-store { width: auto; min-height: 34px; max-width: 190px; padding: 5px 28px 5px 10px; font-size: 13px; border-radius: 10px; }
+@media (max-width: 640px) { .sellers > header { flex-wrap: wrap; } .sellers > header .end { width: 100%; margin: 0; } .sellers-ctrls { width: 100%; } .sellers-store { flex: 1; min-width: 0; max-width: none; min-height: 40px; } }
 .staff-tabs { margin-bottom: 8px; } .staff-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 4px 26px; align-items: start; } .staff-grid section { min-width: 0; padding-bottom: 6px; } .staff-store { display: block; padding: 6px 0 4px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--primary-strong); }
 .staff .prow { min-height: 42px; }
 @media (max-width: 640px) { .staff > header { flex-wrap: wrap; } .staff > header .end { width: 100%; margin: 0; } .staff .segmented { width: 100%; } .staff .segmented button { flex: 1; } }
