@@ -54,7 +54,7 @@ export function mountShell(root) {
   els.themeBtn = h('button', { class: 'top-ico', type: 'button', onclick: () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); renderThemeButton(); } });
   els.appbar = h('header', { class: 'appbar' },
     iconButton('menu', 'Abrir menu', () => setNav(true), { class: 'btn btn-icon menu-btn', 'aria-controls': 'app-nav' }),
-    h('a', { class: 'top-brand', href: '#/', 'aria-label': 'RH 360 by MS — painel principal' }, h('span', { class: 'logo' }, h('img', { src: './icons/icon-192.png', alt: '' })), h('b', { text: 'RH 360' }), h('span', { text: 'by MS' })),
+    h('a', { class: 'top-brand', href: '#/', 'aria-label': 'RH 360 by MS — painel principal' }, h('span', { class: 'logo' }, h('img', { src: './icons/rh360-192.png', alt: '' })), h('b', { text: 'RH 360' }), h('span', { text: 'by MS' })),
     els.title, els.crumbs,
     h('div', { class: 'appbar-actions' },
       h('button', { class: 'top-search', type: 'button', 'aria-label': 'Pesquisar', onclick: openSearch, html: icon('search', 17, 2) + '<span>Pesquisar</span>' }),

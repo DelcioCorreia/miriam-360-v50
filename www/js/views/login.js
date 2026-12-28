@@ -5,7 +5,7 @@ import { signIn, signOut, fn, rpc } from '../core/api.js';
 function authCard(title, text, ...body) {
   return h('div', { class: 'auth' },
     h('div', { class: 'auth-card' },
-      h('div', { class: 'brand' }, h('img', { src: './icons/icon-192.png', alt: '' }),
+      h('div', { class: 'brand' }, h('img', { src: './icons/rh360-192.png', alt: '' }),
         h('div', {}, h('strong', { text: 'RH 360 by MS' }), h('div', { class: 'muted', style: { fontSize: '13px' }, text: 'Lojas & Pessoas' }))),
       h('div', {}, h('h1', { text: title }), text ? h('p', { text }) : null),
       ...body,

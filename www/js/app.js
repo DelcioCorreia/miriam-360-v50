@@ -21,7 +21,7 @@ const root = document.getElementById('app');
 let mounted = false;
 
 function splash(text = 'A preparar a RH 360 by MS…') {
-  root.replaceChildren(h('div', { class: 'splash' }, h('img', { src: './icons/icon-192.png', alt: '' }), h('span', { text })));
+  root.replaceChildren(h('div', { class: 'splash' }, h('img', { src: './icons/rh360-192.png', alt: '' }), h('span', { text })));
 }
 
 // ─── Rotas ────────────────────────────────────────────────────────────────
