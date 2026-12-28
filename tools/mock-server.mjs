@@ -19,7 +19,7 @@ const types = {
 };
 
 // Lê versão e anos diretamente de www/js/config.js para nunca ficar dessincronizado.
-let appVersion = '50.0.36';
+let appVersion = '50.0.37';
 let appYears = '[2027, 2028, 2029, 2030]';
 try {
   const cfg = readFileSync(join(root, 'js', 'config.js'), 'utf8');

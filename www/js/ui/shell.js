@@ -139,7 +139,7 @@ export function renderNav() {
   if (installPrompt) items.push(h('button', { class: 'nav-link', type: 'button', style: { width: '100%', border: 0, background: 'transparent' }, onclick: async () => { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; renderNav(); } },
     h('span', { class: 'ico tone-green', style: { background: 'var(--tb)', color: 'var(--t)' }, html: icon('download', 19) }), 'Instalar RH365'));
   els.navScroll.replaceChildren(...items);
-  els.navFoot.replaceChildren(h('span', { text: 'Developed by Délcio Correia' }), h('span', { text: navigator.onLine ? 'Online' : 'Offline' }));
+  els.navFoot.replaceChildren(h('span', { text: 'Developed by Délcio Correia' }), h('span', { text: 'v' + CONFIG.version }));
 }
 function navLink(href, iconName, label, active, tone) {
   return h('a', { class: 'nav-link', href, 'aria-current': active ? 'page' : null, onclick: () => setNav(false) },
