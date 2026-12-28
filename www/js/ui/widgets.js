@@ -197,7 +197,7 @@ const blobToBase64 = blob => new Promise((resolve, reject) => {
 
 export async function shareWhatsApp(pdfPromise, docTitle) {
   const blob = await pdfPromise;
-  const fileName = safeFileName('Miriam 360 - ' + docTitle);
+  const fileName = safeFileName('RH 360 by MS - ' + docTitle);
   // App Android: abre o WhatsApp com o PDF anexado; escolhe-se o contacto lá.
   if (window.MiriamAndroid?.shareWhatsApp) {
     window.MiriamAndroid.shareWhatsApp(await blobToBase64(blob), fileName, docTitle);
@@ -221,7 +221,7 @@ export function printMarkup(markup, docTitle, { portrait = false } = {}) {
   const root = $('#print-root');
   root.innerHTML = markup;
   const previous = document.title;
-  document.title = 'Miriam 360 - ' + docTitle;
+  document.title = 'RH 360 by MS - ' + docTitle;
   document.body.classList.add('printing');
   let restored = false;
   const restore = () => {

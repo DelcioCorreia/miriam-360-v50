@@ -58,7 +58,7 @@ export function slotsDocument(storeId, y, m) {
     <table class="doc-table doc-grid"><thead><tr><th class="doc-day">Dia</th><th class="doc-wday">Sem.</th>${heads || '<th>Sem turnos atribuídos</th>'}</tr></thead><tbody>${rows}</tbody></table>
     ${team || closedTurns ? `<div class="doc-team"><span class="lbl">Resumo do mês</span>${team}${closedTurns ? `<span class="doc-chip closed"><b>${STORE_CLOSED_LABEL}</b>${closedTurns} ${closedTurns === 1 ? 'turno' : 'turnos'}</span>` : ''}</div>` : ''}
     ${specials.length ? `<div class="doc-team"><span class="lbl">Horários especiais</span>${specials.map(s => `<span class="doc-chip special">${s}</span>`).join('')}</div>` : ''}
-    <div class="doc-foot"><span>Afixado em ____ / ____ / ________ &nbsp;·&nbsp; A gerência: ______________________________</span><span>Mapa mensal de turnos · ${esc(wp.name)} · Gerado a ${generatedOn()} · Miriam 360</span></div>
+    <div class="doc-foot"><span>Afixado em ____ / ____ / ________ &nbsp;·&nbsp; A gerência: ______________________________</span><span>Mapa mensal de turnos · ${esc(wp.name)} · Gerado a ${generatedOn()} · RH 360 by MS</span></div>
   </article>`;
 }
 
@@ -76,7 +76,7 @@ export function eventDocument(storeId, y, m) {
     return `<tr${dayRowClass(y, m, d)}><td class="doc-day">${pad2(d)}</td><td class="doc-wday">${DAYS_SHORT[weekday(y, m, d)]}</td>${cells}</tr>`;
   }).join('');
   return `<article class="sheet-a4 compact">
-    ${docBand({ kicker: 'Miriam 360 · Eventos', title: 'Mapa mensal do evento', sub: esc(title), month: m, year: y })}
+    ${docBand({ kicker: 'RH 360 by MS · Eventos', title: 'Mapa mensal do evento', sub: esc(title), month: m, year: y })}
     <div class="doc-info">
       <div><small>Evento</small><span>${esc(data.eventName) || '—'}</span></div>
       <div><small>Local</small><span>${esc(data.location) || '—'}</span></div>
@@ -84,7 +84,7 @@ export function eventDocument(storeId, y, m) {
       <div><small>Turno 2</small><span>${esc(shiftText(2))}</span></div>
     </div>
     <table class="doc-table doc-grid"><thead><tr><th class="doc-day">Dia</th><th class="doc-wday">Sem.</th>${Array.from({ length: EVENT_MAX }, (_, i) => `<th>Colaborador ${i + 1}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
-    <div class="doc-foot"><span>${esc(title)} · ${MONTHS[m - 1]} ${y}</span><span>Gerado a ${generatedOn()} · Miriam 360</span></div>
+    <div class="doc-foot"><span>${esc(title)} · ${MONTHS[m - 1]} ${y}</span><span>Gerado a ${generatedOn()} · RH 360 by MS</span></div>
   </article>`;
 }
 
@@ -115,7 +115,7 @@ export function personDocument(emp, y, m) {
   const kpis = [['Dias de trabalho', work, 'blue'], ['Folgas', rest, 'grey'], ['Férias', holidays, 'green'], ...[['Baixa Médica', sick, 'red'], ['Faltas justificadas', justified, 'amber'], ['Faltas injustificadas', unjustified, 'red']].filter(k => k[1])]
     .map(([l, n, tone]) => `<div class="doc-kpi ${tone}"><span>${l}</span><strong>${n}</strong></div>`).join('');
   return `<article class="sheet-a4 compact">
-    ${docBand({ kicker: 'Miriam 360 · Horário individual', title: 'Horário mensal do colaborador', sub: `De 01/${pad2(m)}/${y} a ${pad2(rows.length)}/${pad2(m)}/${y}`, month: m, year: y })}
+    ${docBand({ kicker: 'RH 360 by MS · Horário individual', title: 'Horário mensal do colaborador', sub: `De 01/${pad2(m)}/${y} a ${pad2(rows.length)}/${pad2(m)}/${y}`, month: m, year: y })}
     <div class="doc-person-card">
       <div class="doc-avatar">${esc(initials(emp.name))}</div>
       <div class="doc-person-text"><strong>${esc(emp.name)}</strong><span>${esc(emp.role || 'Colaborador')}${mainPlace ? ' · Local principal: ' + esc(mainPlace) : ''}</span></div>
@@ -126,7 +126,7 @@ export function personDocument(emp, y, m) {
       <div><span class="line"></span><small>O colaborador · Data ____ / ____ / ________</small></div>
       <div><span class="line"></span><small>A gerência · Data ____ / ____ / ________</small></div>
     </div>
-    <div class="doc-foot"><span>Gerado a partir das escalas das lojas e eventos. Horas sem descontar pausas.</span><span>Gerado a ${generatedOn()} · Miriam 360</span></div>
+    <div class="doc-foot"><span>Gerado a partir das escalas das lojas e eventos. Horas sem descontar pausas.</span><span>Gerado a ${generatedOn()} · RH 360 by MS</span></div>
   </article>`;
 }
 
@@ -197,7 +197,7 @@ export function payslipDocument(emp, doc, calc, y, m) {
         <div><span class="line"></span><small>Pela entidade empregadora · ${esc(co.name)}</small></div>
       </div>
     </div>
-    <div class="doc-foot"><span>Documento interno de apuramento de vencimento.</span><span>Gerado a ${generatedOn()} · Miriam 360</span></div>
+    <div class="doc-foot"><span>Documento interno de apuramento de vencimento.</span><span>Gerado a ${generatedOn()} · RH 360 by MS</span></div>
   </article>`;
 }
 
@@ -205,10 +205,10 @@ export function revenueDocument(store, y, m) {
   const values = revenueValues(store.id, y, m), t = totalize(values), states = storeDayStates(store.id, y, m);
   const lines = values.map((v, i) => `<tr${weekendClass(y, m, i + 1)}><td>${i + 1}</td><td>${DAYS_SHORT[weekday(y, m, i + 1)]}</td><td>${STORE_STATES[states[i]]}</td><td class="money">${money(v)}</td></tr>`).join('');
   return `<article class="sheet-a4">
-    <div class="doc-head"><div><div class="kicker">Miriam 360 · Faturação</div><h1>Faturação mensal</h1><p class="sub">${esc(store.name)}</p></div><div class="right"><strong>${MONTHS[m - 1]} ${y}</strong><span>${esc(store.city)}</span></div></div>
+    <div class="doc-head"><div><div class="kicker">RH 360 by MS · Faturação</div><h1>Faturação mensal</h1><p class="sub">${esc(store.name)}</p></div><div class="right"><strong>${MONTHS[m - 1]} ${y}</strong><span>${esc(store.city)}</span></div></div>
     <table class="doc-table"><thead><tr><th style="width:12mm">Dia</th><th style="width:16mm">Semana</th><th>Estado da loja</th><th class="money">Faturação (€)</th></tr></thead><tbody>${lines}</tbody></table>
     <div class="doc-summary"><span>Dias de funcionamento<b>${states.filter(s => s === 'open').length}</b></span><span>Total faturado<b>${money(t.total)}</b></span><span>Média por dia faturado<b>${money(t.average)}</b></span></div>
-    <div class="doc-foot"><span>${esc(store.name)} · ${MONTHS[m - 1]} ${y}</span><span>Gerado a ${new Date().toLocaleDateString('pt-PT')} · Miriam 360</span></div>
+    <div class="doc-foot"><span>${esc(store.name)} · ${MONTHS[m - 1]} ${y}</span><span>Gerado a ${new Date().toLocaleDateString('pt-PT')} · RH 360 by MS</span></div>
   </article>`;
 }
 
@@ -228,9 +228,9 @@ export function salesDocument(rows, { annual, readable, storeFilter }) {
       <table class="doc-table"><thead><tr><th>Loja / Evento</th><th class="money">Total (€)</th><th class="money">Peso na área</th></tr></thead><tbody>${lines}</tbody></table>`;
   }).join('');
   return `<article class="sheet-a4">
-    <div class="doc-head"><div><div class="kicker">Miriam 360 · Lojas &amp; Pessoas</div><h1>${annual ? 'Vendas Totais Lojas' : 'Acumulado Mensal Lojas'}</h1><p class="sub">Relatório consolidado por localidade</p></div><div class="right"><strong>${esc(readable)}</strong></div></div>
+    <div class="doc-head"><div><div class="kicker">RH 360 by MS · Lojas &amp; Pessoas</div><h1>${annual ? 'Vendas Totais Lojas' : 'Acumulado Mensal Lojas'}</h1><p class="sub">Relatório consolidado por localidade</p></div><div class="right"><strong>${esc(readable)}</strong></div></div>
     <div class="doc-total"><span>Total consolidado · ${rows.length} lojas / eventos · ${rows.filter(r => r.total !== 0).length} com movimentos</span><strong>${money(grand)}</strong></div>
     ${groups}
-    <div class="doc-foot"><span>Fonte: Faturação Lojas · ${esc(readable)}</span><span>Gerado a ${new Date().toLocaleDateString('pt-PT')} · Miriam 360</span></div>
+    <div class="doc-foot"><span>Fonte: Faturação Lojas · ${esc(readable)}</span><span>Gerado a ${new Date().toLocaleDateString('pt-PT')} · RH 360 by MS</span></div>
   </article>`;
 }

@@ -1,16 +1,15 @@
 // Ecrãs fora da aplicação: entrada, primeira configuração, conta pendente e configuração em falta.
 import { h, field, button } from '../core/dom.js';
 import { signIn, signOut, fn, rpc } from '../core/api.js';
-import { CONFIG } from '../config.js';
 
 function authCard(title, text, ...body) {
   return h('div', { class: 'auth' },
     h('div', { class: 'auth-card' },
-      h('div', { class: 'brand' }, h('img', { src: './icons/icon.svg', alt: '' }),
-        h('div', {}, h('strong', { text: 'Miriam 360' }), h('div', { class: 'muted', style: { fontSize: '13px' }, text: 'Lojas & Pessoas' }))),
+      h('div', { class: 'brand' }, h('img', { src: './icons/icon-192.png', alt: '' }),
+        h('div', {}, h('strong', { text: 'RH 360 by MS' }), h('div', { class: 'muted', style: { fontSize: '13px' }, text: 'Lojas & Pessoas' }))),
       h('div', {}, h('h1', { text: title }), text ? h('p', { text }) : null),
       ...body,
-      h('div', { class: 'auth-foot', text: 'Miriam 360 · v' + CONFIG.version })));
+      h('div', { class: 'auth-foot', text: 'Developed by Délcio Correia' })));
 }
 
 export function renderNotConfigured(root) {
@@ -49,8 +48,8 @@ export async function renderLogin(root, onSignedIn) {
     }
   });
   root.replaceChildren(needsSetup
-    ? authCard('Primeira configuração', 'Ainda não existe nenhuma conta. Cria agora a conta de administrador da Miriam 360 (mínimo 12 caracteres).', form)
-    : authCard('Iniciar sessão', 'Entra com a tua conta Miriam 360.', form));
+    ? authCard('Primeira configuração', 'Ainda não existe nenhuma conta. Cria agora a conta de administrador da RH 360 by MS (mínimo 12 caracteres).', form)
+    : authCard('Iniciar sessão', 'Entra com a tua conta RH 360 by MS.', form));
   email.focus();
 }
 

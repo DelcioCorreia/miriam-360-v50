@@ -82,7 +82,7 @@ function editAccount(u, redraw) {
   const role = roleSelect(u.role);
   const active = h('input', { type: 'checkbox', checked: u.active, style: { width: '22px', height: '22px' } });
   sheet({ title: u.email, subtitle: 'Perfil e estado da conta.', form: true,
-    content: [field('Perfil', role), h('label', { class: 'toolbar', style: { alignItems: 'center', gap: '12px', cursor: 'pointer' } }, active, h('span', { text: 'Conta ativa (pode entrar na Miriam 360)' }))],
+    content: [field('Perfil', role), h('label', { class: 'toolbar', style: { alignItems: 'center', gap: '12px', cursor: 'pointer' } }, active, h('span', { text: 'Conta ativa (pode entrar na RH 360 by MS)' }))],
     actions: [
       { label: 'Foto de perfil', icon: 'user', onClick: (e, s) => { s.close(); openPhotoSheet(u.id, u.email, redraw); } },
       { label: 'Redefinir palavra-passe', icon: 'key', onClick: (e, s) => { s.close(); resetPassword(u); } },

@@ -1,16 +1,15 @@
 {
-  "name": "Miriam 360 · Lojas & Pessoas",
-  "short_name": "Miriam 360",
-  "description": "Horários, faturação, vencimentos e processos de RH.",
+  "name": "RH365",
+  "short_name": "RH365",
+  "description": "RH 360 by MS — horários, faturação, vencimentos e processos de RH.",
   "lang": "pt-PT",
   "start_url": "./#/",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#e4e8f3",
-  "theme_color": "#1f3687",
+  "background_color": "#f5ebf0",
+  "theme_color": "#b81d63",
   "icons": [
-    { "src": "./icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }

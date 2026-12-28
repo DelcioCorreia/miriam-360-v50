@@ -20,7 +20,7 @@ export function applyTheme() {
   const pref = localStorage.getItem(THEME_KEY) || 'system';
   const dark = pref === 'dark' || (pref === 'system' && media.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0c101c' : '#e4e8f3');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#160c12' : '#f5ebf0');
 }
 media.addEventListener('change', () => { applyTheme(); if (els.themeBtn) renderThemeButton(); });
 export function setTheme(value) { localStorage.setItem(THEME_KEY, value); applyTheme(); }
@@ -54,7 +54,7 @@ export function mountShell(root) {
   els.themeBtn = h('button', { class: 'top-ico', type: 'button', onclick: () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); renderThemeButton(); } });
   els.appbar = h('header', { class: 'appbar' },
     iconButton('menu', 'Abrir menu', () => setNav(true), { class: 'btn btn-icon menu-btn', 'aria-controls': 'app-nav' }),
-    h('a', { class: 'top-brand', href: '#/', 'aria-label': 'Miriam 360 — painel principal' }, h('span', { class: 'logo', html: icon('store', 20, 2) }), h('b', { text: 'Miriam' }), h('span', { text: '360' })),
+    h('a', { class: 'top-brand', href: '#/', 'aria-label': 'RH 360 by MS — painel principal' }, h('span', { class: 'logo' }, h('img', { src: './icons/icon-192.png', alt: '' })), h('b', { text: 'RH 360' }), h('span', { text: 'by MS' })),
     els.title, els.crumbs,
     h('div', { class: 'appbar-actions' },
       h('button', { class: 'top-search', type: 'button', 'aria-label': 'Pesquisar', onclick: openSearch, html: icon('search', 17, 2) + '<span>Pesquisar</span>' }),
@@ -137,9 +137,9 @@ export function renderNav() {
   items.push(h('div', { class: 'nav-label', text: 'Plataforma' }));
   if (isAdmin()) items.push(navLink('#/backoffice', 'settings', 'Backoffice', activeId === 'backoffice', 'violet'));
   if (installPrompt) items.push(h('button', { class: 'nav-link', type: 'button', style: { width: '100%', border: 0, background: 'transparent' }, onclick: async () => { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; renderNav(); } },
-    h('span', { class: 'ico tone-green', style: { background: 'var(--tb)', color: 'var(--t)' }, html: icon('download', 19) }), 'Instalar Miriam 360'));
+    h('span', { class: 'ico tone-green', style: { background: 'var(--tb)', color: 'var(--t)' }, html: icon('download', 19) }), 'Instalar RH365'));
   els.navScroll.replaceChildren(...items);
-  els.navFoot.replaceChildren(h('span', { text: 'Miriam 360 · v' + CONFIG.version }), h('span', { text: navigator.onLine ? 'Online' : 'Offline' }));
+  els.navFoot.replaceChildren(h('span', { text: 'Developed by Délcio Correia' }), h('span', { text: navigator.onLine ? 'Online' : 'Offline' }));
 }
 function navLink(href, iconName, label, active, tone) {
   return h('a', { class: 'nav-link', href, 'aria-current': active ? 'page' : null, onclick: () => setNav(false) },
@@ -358,6 +358,6 @@ export function protectedPanel(locked) {
     h('div', { class: 'empty' },
       h('span', { class: 'icon-tile lg tone-violet', html: icon(locked ? 'lock' : 'shield') }),
       h('strong', { text: locked ? 'Acesso reservado — Recursos Humanos' : 'Módulo RH disponível apenas online' }),
-      h('span', { text: locked ? 'Pede acesso a este módulo ao administrador da Miriam 360. O acesso é validado no servidor.' : 'Para consultar ou alterar registos de RH, liga o dispositivo à internet. Os dados RH não ficam guardados offline.' })));
+      h('span', { text: locked ? 'Pede acesso a este módulo ao administrador da RH 360 by MS. O acesso é validado no servidor.' : 'Para consultar ou alterar registos de RH, liga o dispositivo à internet. Os dados RH não ficam guardados offline.' })));
 }
 export { button };

@@ -20,8 +20,8 @@ import * as backoffice from './views/backoffice.js';
 const root = document.getElementById('app');
 let mounted = false;
 
-function splash(text = 'A preparar a Miriam 360…') {
-  root.replaceChildren(h('div', { class: 'splash' }, h('img', { src: './icons/icon.svg', alt: '' }), h('span', { text })));
+function splash(text = 'A preparar a RH 360 by MS…') {
+  root.replaceChildren(h('div', { class: 'splash' }, h('img', { src: './icons/icon-192.png', alt: '' }), h('span', { text })));
 }
 
 // ─── Rotas ────────────────────────────────────────────────────────────────
@@ -173,7 +173,7 @@ function showUpdateBanner(reg) {
   }, h('div', { class: 'um-body' },
     h('div', { class: 'um-ico', 'aria-hidden': 'true', html: icon('sync') }),
     h('h2', { id: 'um-title', text: 'Nova versão disponível' }),
-    h('p', { id: 'um-desc', text: 'Existe uma atualização pronta. Atualiza agora para continuar a usar a Miriam 360.' }),
+    h('p', { id: 'um-desc', text: 'Existe uma atualização pronta. Atualiza agora para continuar a usar a RH 360 by MS.' }),
     h('div', { class: 'um-actions' }, action)));
   modal.addEventListener('cancel', e => e.preventDefault());
   document.body.append(modal);
