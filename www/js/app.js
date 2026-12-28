@@ -1,8 +1,9 @@
 // Miriam 360 · arranque e navegação.
-import { h, sheet, toast, button, iconButton } from './core/dom.js';
+import { h, sheet, toast, button } from './core/dom.js';
 import { isConfigured, getSession, onSessionChange } from './core/api.js';
 import { state, on, loadLocal, loadMe, seedDefaults, startSync, stopSync, syncNow, resolveConflicts, persist } from './core/store.js';
 import { applyTheme, mountShell, setRoute, setHeader, pageEl } from './ui/shell.js';
+import { icon } from './ui/icons.js';
 import { renderLogin, renderPending, renderNotConfigured } from './views/login.js';
 import { MODULES, FORM_SCHEMA } from './domain/catalog.js';
 import * as dashboard from './views/dashboard.js';
@@ -147,20 +148,36 @@ let updateShown = false;
 function showUpdateBanner(reg) {
   if (updateShown) return;
   updateShown = true;
-  document.getElementById('update-banner')?.remove();
-  const reload = async () => {
-    await persist();
-    if (reg?.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-    location.reload();
-  };
-  const banner = h('div', { id: 'update-banner', class: 'update-banner', role: 'status', 'aria-live': 'polite' },
-    h('div', { class: 'ub-text' },
-      h('strong', { text: 'Nova versão disponível' }),
-      h('span', { text: 'Atualiza para usar as melhorias mais recentes.' })),
-    h('div', { class: 'ub-actions' },
-      button('Atualizar agora', { kind: 'primary', small: true, icon: 'sync', onClick: reload }),
-      iconButton('close', 'Fechar aviso de atualização', () => banner.remove())));
-  document.body.append(banner);
+  document.getElementById('update-modal')?.remove();
+  let reloading = false;
+  const action = button('Atualizar agora', {
+    kind: 'primary',
+    icon: 'sync',
+    onClick: async () => {
+      if (reloading) return;
+      reloading = true;
+      action.disabled = true;
+      if (action.lastChild?.nodeType === 3) action.lastChild.textContent = 'A atualizar…';
+      await persist();
+      if (reg?.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      location.reload();
+    }
+  });
+  const modal = h('dialog', {
+    id: 'update-modal',
+    class: 'update-modal',
+    role: 'alertdialog',
+    'aria-modal': 'true',
+    'aria-labelledby': 'um-title',
+    'aria-describedby': 'um-desc'
+  }, h('div', { class: 'um-body' },
+    h('div', { class: 'um-ico', 'aria-hidden': 'true', html: icon('sync') }),
+    h('h2', { id: 'um-title', text: 'Nova versão disponível' }),
+    h('p', { id: 'um-desc', text: 'Existe uma atualização pronta. Atualiza agora para continuar a usar a Miriam 360.' }),
+    h('div', { class: 'um-actions' }, action)));
+  modal.addEventListener('cancel', e => e.preventDefault());
+  document.body.append(modal);
+  modal.showModal();
 }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__TAURI_INTERNALS__ && !window.Capacitor) {
@@ -181,10 +198,11 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__
       });
     });
     const checkUpdate = () => {
-      if (!navigator.onLine || document.hidden || Date.now() - lastSwCheck < 300_000) return;
+      if (updateShown || !navigator.onLine || document.hidden || Date.now() - lastSwCheck < 60_000) return;
       lastSwCheck = Date.now();
       reg.update().catch(() => undefined);
     };
+    setInterval(checkUpdate, 60_000);
     document.addEventListener('visibilitychange', checkUpdate);
     window.addEventListener('online', () => { lastSwCheck = 0; checkUpdate(); });
   }).catch(() => undefined);
