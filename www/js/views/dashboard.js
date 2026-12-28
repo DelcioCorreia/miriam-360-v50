@@ -1,17 +1,14 @@
-// Painel principal: faturação do período, vendedores, equipa de hoje e módulos.
+// Painel principal: faturação do período, vendedores e equipa de hoje.
 import { h, options } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
-import { CATEGORIES } from '../domain/catalog.js';
 import { state, storesView, employeesSorted, canAccess, approvedLeaveOn, syncNow } from '../core/store.js';
-import { setHeader, pageEl, modulesIn, isLocked } from '../ui/shell.js';
+import { setHeader, pageEl } from '../ui/shell.js';
 import { CONFIG } from '../config.js';
-import { searchBox } from '../ui/widgets.js';
 import { MONTHS, WEEKDAYS, normalize, money, monthKey, today, cellDate, daysIn, initials, ptDate } from '../core/format.js';
 import { getSlot, slotSettings, slotHoursOn, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, STORE_CLOSED, personDayStatus, salesByStore, staffRanking, refreshStaffRevenue } from '../domain/logic.js';
 import { hasSlots, enabledTurns, isEventStore } from '../domain/stores.js';
 import { segmented, defaultPeriod } from './common.js';
 
-let filter = 'all', query = '';
 const staffView = { day: 0, tab: 'work' };
 let ranking = 'month', rankingStore = '';
 
@@ -69,7 +66,7 @@ export function render() {
       kpi('users', 'amber', 'A trabalhar hoje', String(working), `de ${state.employees.length} colaboradores`)));
 
   pageEl().replaceChildren(h('div', { class: 'nx-grid' },
-    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sellers(period, stores), nextMonth(stores, y, m)), staff(stores, now), modules()),
+    h('div', { class: 'nx-main' }, summary, h('div', { class: 'nx-two' }, sellers(period, stores), nextMonth(stores, y, m)), staff(stores, now)),
     side(iso)));
 }
 
@@ -186,30 +183,4 @@ function side(iso) {
       : pending.length ? pending.slice(0, 4).map(r => row(r.person || '—', r.kind || '', short(r.start))) : [none('Nenhum pedido pendente.')])));
   }
   return h('aside', { class: 'nx-side', 'aria-label': 'Férias e pedidos' }, ...cards);
-}
-
-// Grelha de módulos, com pesquisa e filtros.
-function modules() {
-  const grid = h('div', { class: 'nx-mods' });
-  const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar módulos' });
-  const drawChips = () => chips.replaceChildren(...[['all', 'Todos'], ...CATEGORIES.map(c => [c.id, c.short])].map(([id, label]) =>
-    h('button', { type: 'button', class: 'chip', 'aria-pressed': String(filter === id), text: label, onclick: () => { filter = id; drawChips(); drawGrid(); } })));
-  const drawGrid = () => {
-    const q = normalize(query);
-    const mods = CATEGORIES.filter(c => filter === 'all' || filter === c.id).flatMap(c => modulesIn(c.id)).filter(m => !q || normalize(m.name + ' ' + m.description).includes(q));
-    grid.replaceChildren(mods.length ? h('div', { class: 'module-grid' }, mods.map(moduleCard)) : h('div', { class: 'card empty' }, h('strong', { text: 'Nenhum módulo encontrado' }), h('span', { text: 'Experimenta outro termo de pesquisa.' })));
-  };
-  drawChips();
-  drawGrid();
-  return h('section', { class: 'nx-mods' }, h('div', { class: 'section-title' }, h('h2', { text: 'Módulos' })),
-    h('div', { class: 'toolbar' }, h('div', { class: 'grow' }, searchBox('Pesquisar módulos', query, v => { query = v; drawGrid(); })), chips), grid);
-}
-
-function moduleCard(m) {
-  const locked = isLocked(m.id);
-  return h('a', { class: 'module-card tone-' + m.tone + (locked ? ' locked' : ''), href: '#/modulo/' + m.id },
-    h('span', { class: 'icon-tile', html: icon(m.icon) }),
-    h('div', { class: 'mc-text' }, h('h3', { text: m.name }), h('p', { text: m.description })),
-    locked ? h('span', { class: 'mc-lock', title: 'Acesso reservado', 'aria-label': 'Acesso reservado', html: icon('lock', 15, 2.2) })
-      : h('span', { class: 'mc-arrow', 'aria-hidden': 'true', html: icon('chevron', 16, 2.2) }));
 }
