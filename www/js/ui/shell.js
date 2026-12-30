@@ -57,7 +57,6 @@ export function mountShell(root) {
     h('a', { class: 'top-brand', href: '#/', 'aria-label': 'RH 360 by MS — painel principal' }, h('span', { class: 'logo' }, h('img', { src: './icons/rh360-192.png', alt: '' })), h('b', { text: 'RH 360' }), h('span', { text: 'by MS' })),
     els.title, els.crumbs,
     h('div', { class: 'appbar-actions' },
-      h('a', { class: 'top-gemini', href: '#/gemini', 'aria-label': 'Assistente Gemini', title: 'Assistente Gemini', html: icon('sparkle', 17, 2) + '<span>Gemini</span>' }),
       h('button', { class: 'top-search', type: 'button', 'aria-label': 'Pesquisar', onclick: openSearch, html: icon('search', 17, 2) + '<span>Pesquisar</span>' }),
       els.syncBtn, els.themeBtn, els.avatar));
   els.eyebrow = h('span', { class: 'eyebrow' });
@@ -69,7 +68,7 @@ export function mountShell(root) {
   els.dock = h('nav', { class: 'dock', 'aria-label': 'Navegação rápida' },
     dockLink('#/', 'home', 'Início', 'home'),
     dockLink('#/modulo/horario-lojas', 'calendar', 'Horários', 'horario-lojas'),
-    dockLink('#/gemini', 'sparkle', 'Gemini', 'gemini'),
+    dockLink('#/modulo/colaboradores', 'users', 'Equipa', 'colaboradores'),
     h('button', { type: 'button', 'aria-label': 'Menu', onclick: () => setNav(true), html: icon('grid', 20) + '<span>Menu</span>' }));
   const main = h('div', { class: 'main' }, h('div', { class: 'panel' }, els.hero, els.page));
   root.replaceChildren(h('div', { class: 'shell' }, els.appbar, els.nav, els.scrim, main, els.dock));
@@ -113,7 +112,7 @@ export function setRoute(hash) {
   currentHash = hash;
   setNav(false);
   renderNav();
-  const id = hash.startsWith('#/gemini') ? 'gemini' : (hash.split('/')[2] || 'home');
+  const id = hash.split('/')[2] || 'home';
   for (const a of $$('.dock a')) {
     const active = hash === '#/' ? a.dataset.tab === 'home' : a.dataset.tab === id;
     if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -123,7 +122,7 @@ export function setRoute(hash) {
 export function renderNav() {
   if (!els.navScroll) return;
   const hash = currentHash;
-  const activeId = hash.startsWith('#/modulo/') ? hash.split('/')[2] : hash.startsWith('#/backoffice') ? 'backoffice' : hash.startsWith('#/gemini') ? 'gemini' : 'home';
+  const activeId = hash.startsWith('#/modulo/') ? hash.split('/')[2] : hash.startsWith('#/backoffice') ? 'backoffice' : 'home';
   const items = [
     navLink('#/', 'home', 'Painel principal', activeId === 'home', 'blue')
   ];
@@ -136,7 +135,6 @@ export function renderNav() {
     }
   }
   items.push(h('div', { class: 'nav-label', text: 'Plataforma' }));
-  items.push(navLink('#/gemini', 'sparkle', 'Assistente Gemini', activeId === 'gemini', 'blue'));
   if (isAdmin()) items.push(navLink('#/backoffice', 'settings', 'Backoffice', activeId === 'backoffice', 'violet'));
   if (installPrompt) items.push(h('button', { class: 'nav-link', type: 'button', style: { width: '100%', border: 0, background: 'transparent' }, onclick: async () => { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; renderNav(); } },
     h('span', { class: 'ico tone-green', style: { background: 'var(--tb)', color: 'var(--t)' }, html: icon('download', 19) }), 'Instalar RH365'));

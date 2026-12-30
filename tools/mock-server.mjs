@@ -19,7 +19,7 @@ const types = {
 };
 
 // Lê versão e anos diretamente de www/js/config.js para nunca ficar dessincronizado.
-let appVersion = '50.0.40';
+let appVersion = '50.0.41';
 let appYears = '[2027, 2028, 2029, 2030]';
 try {
   const cfg = readFileSync(join(root, 'js', 'config.js'), 'utf8');
@@ -238,19 +238,6 @@ createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     return json(res, 404, { error: 'Ação desconhecida.' });
-  }
-  if (url.pathname === '/functions/v1/miriam-gemini') {
-    const actor = caller(req);
-    if (!actor || !actor.active) return json(res, 401, { error: 'Inicia sessão com uma conta ativa para usar o Gemini.' });
-    const b = await body(req);
-    const msgs = Array.isArray(b.messages) ? b.messages.filter(m => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text.trim()) : [];
-    if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json(res, 400, { error: 'Escreve uma mensagem para o Gemini.' });
-    const last = msgs[msgs.length - 1].text.trim();
-    const hasCtx = typeof b.context === 'string' && b.context.trim().length > 0;
-    return json(res, 200, {
-      model: 'gemini-2.5-flash (simulado)',
-      reply: `Resposta simulada em ambiente local para: **${last}**.\n\n- Contexto operacional recebido: ${hasCtx ? 'Sim' : 'Não'}\n- Em produção, esta conversa é processada pela Edge Function \`miriam-gemini\` com a chave \`GEMINI_API_KEY\` guardada no Supabase.`
-    });
   }
   // Ficheiros estáticos (config.js substituído para apontar para este servidor).
   if (url.pathname === '/js/config.js') {
