@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f5ebf0",
-  "theme_color": "#b81d63",
+  "background_color": "#e4e8f3",
+  "theme_color": "#1f3687",
   "icons": [
     { "src": "./icons/rh360-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "./icons/rh360-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

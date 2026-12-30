@@ -43,7 +43,9 @@ const P = {
   euro: '<path d="M18.5 6.4a7.5 7.5 0 1 0 0 11.2"/><path d="M5.5 10h9M5.5 14h9"/>',
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
   layout: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/>',
-  download: '<path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/>'
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/>',
+  sparkle: '<path d="M12 3c.6 4.7 4.3 8.4 9 9-4.7.6-8.4 4.3-9 9-.6-4.7-4.3-8.4-9-9 4.7-.6 8.4-4.3 9-9Z"/>',
+  send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z"/>'
 };
 
 export const ICON_NAMES = Object.keys(P);

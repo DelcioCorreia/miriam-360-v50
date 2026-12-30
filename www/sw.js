@@ -1,6 +1,6 @@
 // Service worker: guarda a aplicação (não os dados) para funcionar offline.
 // Pedidos ao Supabase nunca passam pela cache.
-const VERSION = 'miriam360-v50.0.38';
+const VERSION = 'miriam360-v50.0.39';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/tema.css', './css/print.css', './fonts/inter.woff2',
   './icons/rh360-192.png', './icons/rh360-512.png', './icons/rh360-maskable-512.png',
@@ -8,7 +8,7 @@ const SHELL = [
   './js/core/api.js', './js/core/dom.js', './js/core/format.js', './js/core/idb.js', './js/core/store.js',
   './js/domain/catalog.js', './js/domain/documents.js', './js/domain/logic.js', './js/domain/stores.js',
   './js/ui/icons.js', './js/ui/shell.js', './js/ui/widgets.js',
-  './js/views/analytics.js', './js/views/backoffice.js', './js/views/common.js', './js/views/dashboard.js', './js/views/login.js',
+  './js/views/analytics.js', './js/views/backoffice.js', './js/views/common.js', './js/views/dashboard.js', './js/views/gemini.js', './js/views/login.js',
   './js/views/overview.js', './js/views/payroll.js', './js/views/people.js', './js/views/person.js', './js/views/records.js', './js/views/revenue.js',
   './js/views/rh.js', './js/views/schedule.js',
   './vendor/html2canvas.min.js', './vendor/jspdf.umd.min.js'

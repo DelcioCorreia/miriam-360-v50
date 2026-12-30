@@ -16,6 +16,7 @@ import * as analytics from './views/analytics.js';
 import * as payroll from './views/payroll.js';
 import * as records from './views/records.js';
 import * as backoffice from './views/backoffice.js';
+import * as gemini from './views/gemini.js';
 
 const root = document.getElementById('app');
 let mounted = false;
@@ -26,6 +27,7 @@ function splash(text = 'A preparar a RH 360 by MS…') {
 
 // ─── Rotas ────────────────────────────────────────────────────────────────
 //  #/                                          painel
+//  #/gemini                                    assistente Gemini
 //  #/modulo/<id>                               módulo
 //  #/modulo/<id>/loja/<loja>[/<ano>/<mês>]     horários / faturação
 //  #/modulo/<id>/pessoa/<id>[/<ano>/<mês>]     horário individual / vencimentos
@@ -33,6 +35,7 @@ function splash(text = 'A preparar a RH 360 by MS…') {
 function parse(hash) {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(p => { try { return decodeURIComponent(p); } catch { return p; } });
   if (parts[0] === 'backoffice') return { view: 'backoffice', tab: parts[1] };
+  if (parts[0] === 'gemini') return { view: 'gemini' };
   if (parts[0] !== 'modulo' || !parts[1]) return { view: 'home' };
   const route = { view: 'module', moduleId: parts[1] };
   if (parts[2] === 'loja') Object.assign(route, { storeId: parts[3], year: parts[4], month: parts[5] });
@@ -49,6 +52,7 @@ function renderRoute({ keepScroll = false } = {}) {
   setRoute(hash);
   try {
     if (r.view === 'backoffice') backoffice.render({ tab: r.tab });
+    else if (r.view === 'gemini') gemini.render();
     else if (r.view === 'home') dashboard.render();
     else if (!MODULES.some(m => m.id === r.moduleId)) { location.replace('#/'); return; }
     else switch (r.moduleId) {
