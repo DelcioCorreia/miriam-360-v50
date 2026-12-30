@@ -1,6 +1,6 @@
 // Service worker: guarda a aplicação (não os dados) para funcionar offline.
 // Pedidos ao Supabase nunca passam pela cache.
-const VERSION = 'miriam360-v50.0.39';
+const VERSION = 'miriam360-v50.0.40';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/tema.css', './css/print.css', './fonts/inter.woff2',
   './icons/rh360-192.png', './icons/rh360-512.png', './icons/rh360-maskable-512.png',

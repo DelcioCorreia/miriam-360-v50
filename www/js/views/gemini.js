@@ -7,7 +7,7 @@ import { setHeader, pageEl } from '../ui/shell.js';
 import { icon } from '../ui/icons.js';
 import { MONTHS, WEEKDAYS, normalize, money, monthKey, today, cellDate, ptDate } from '../core/format.js';
 import { getSlot, slotSettings, slotHoursOn, employeeName, employeesInMonth, getShift, eventDayData, eventShiftHours, STORE_CLOSED, salesByStore, staffRestSummary } from '../domain/logic.js';
-import { hasSlots, enabledTurns, isEventStore, companyOf } from '../domain/stores.js';
+import { hasSlots, enabledTurns, isEventStore, legalCompany } from '../domain/stores.js';
 import { defaultPeriod } from './common.js';
 
 const SUGGESTIONS = [
@@ -73,7 +73,7 @@ export function buildOperationalContext() {
 
   lines.push('', 'Lojas ativas:');
   for (const s of stores) {
-    lines.push(`- ${s.name} (${s.location || 'Sem local'}, empresa: ${companyOf(s.id)})`);
+    lines.push(`- ${s.name} (${s.city || 'Sem local'}, empresa: ${legalCompany(s.id).name})`);
   }
 
   lines.push('', 'Colaboradores:');
